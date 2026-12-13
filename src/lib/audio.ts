@@ -17,6 +17,10 @@ export interface AudioControllerDeps {
 const SILENT_WAV_DATA_URI =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
+const VOLUME_STORAGE_KEY = 'jp_song_guesser_volume';
+const MUTED_STORAGE_KEY = 'jp_song_guesser_muted';
+const DEFAULT_VOLUME = 0.7;
+
 export class AudioController {
   private audio: HTMLAudioElement | null = null;
   private createAudio: () => HTMLAudioElement;
@@ -25,25 +29,82 @@ export class AudioController {
   private progressTimer: ReturnType<typeof setInterval> | null = null;
   private refreshedUrls = new Map<number, string>();
   private muted = false;
+  private volume = DEFAULT_VOLUME;
   private playToken = 0;
 
   constructor(deps: AudioControllerDeps = {}) {
     this.createAudio = deps.createAudio ?? (() => new Audio());
     this.fetchFn = deps.fetchFn ?? ((input, init) => fetch(input, init));
+    this.loadSavedAudioPrefs();
+  }
+
+  private loadSavedAudioPrefs() {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      const savedVol = localStorage.getItem(VOLUME_STORAGE_KEY);
+      if (savedVol !== null) {
+        const parsed = Number(savedVol);
+        if (Number.isFinite(parsed)) {
+          this.volume = Math.max(0, Math.min(1, parsed));
+        }
+      }
+      const savedMuted = localStorage.getItem(MUTED_STORAGE_KEY);
+      if (savedMuted === '1') {
+        this.muted = true;
+      }
+    } catch {
+      // ignore storage errors
+    }
   }
 
   private getAudio(): HTMLAudioElement {
     if (!this.audio) {
       this.audio = this.createAudio();
       this.audio.muted = this.muted;
+      this.audio.volume = this.volume;
     }
     return this.audio;
+  }
+
+  getVolume(): number {
+    return this.volume;
+  }
+
+  setVolume(nextVolume: number) {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(nextVolume) ? nextVolume : DEFAULT_VOLUME));
+    this.volume = clamped;
+    if (clamped > 0 && this.muted) {
+      this.muted = false;
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem(MUTED_STORAGE_KEY, '0');
+      } catch {
+        // ignore
+      }
+    }
+    if (this.audio) {
+      this.audio.volume = this.volume;
+      this.audio.muted = this.muted;
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(VOLUME_STORAGE_KEY, String(this.volume));
+      }
+    } catch {
+      // ignore
+    }
   }
 
   setMuted(muted: boolean) {
     this.muted = muted;
     if (this.audio) {
       this.audio.muted = muted;
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(MUTED_STORAGE_KEY, muted ? '1' : '0');
+      }
+    } catch {
+      // ignore
     }
   }
 
@@ -119,6 +180,7 @@ export class AudioController {
     const token = ++this.playToken;
     const el = this.getAudio();
     el.muted = this.muted;
+    el.volume = this.volume;
 
     const initialUrl = this.refreshedUrls.get(options.itunesTrackId) ?? options.previewUrl;
 

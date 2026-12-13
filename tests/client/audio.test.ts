@@ -5,6 +5,7 @@ class FakeAudioElement {
   src = '';
   currentTime = 0;
   muted = false;
+  volume = 1;
   paused = true;
   private listeners = new Map<string, Set<() => void>>();
 
@@ -136,5 +137,42 @@ describe('src/lib/audio', () => {
 
     expect(fakeEl.paused).toBe(true);
     expect(onEnded).not.toHaveBeenCalled();
+  });
+
+  it('applies global volume immediately and preserves it across subsequent songs', async () => {
+    const fakeEl = new FakeAudioElement();
+    const controller = new AudioController({
+      createAudio: () => fakeEl as unknown as HTMLAudioElement,
+    });
+
+    controller.setVolume(0.35);
+    expect(controller.getVolume()).toBe(0.35);
+
+    await controller.playClip({
+      previewUrl: 'https://audio-ssl.itunes.apple.com/song1.m4a',
+      itunesTrackId: 101,
+      startOffset: 2,
+      durationSec: 3,
+    });
+    expect(fakeEl.volume).toBe(0.35);
+
+    // Adjust live mid-song and verify next song obeys the new volume
+    controller.setVolume(0.2);
+    expect(fakeEl.volume).toBe(0.2);
+
+    await controller.playClip({
+      previewUrl: 'https://audio-ssl.itunes.apple.com/song2.m4a',
+      itunesTrackId: 102,
+      startOffset: 4,
+      durationSec: 3,
+    });
+    expect(fakeEl.volume).toBe(0.2);
+
+    // Clamps out-of-range volume
+    controller.setVolume(1.5);
+    expect(controller.getVolume()).toBe(1);
+    controller.setVolume(-0.3);
+    expect(controller.getVolume()).toBe(0);
+    controller.stop();
   });
 });

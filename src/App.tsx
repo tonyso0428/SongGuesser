@@ -17,6 +17,7 @@ import { SingleSummaryView } from './components/SingleSummaryView';
 import { MultiplayerLobby } from './components/MultiplayerLobby';
 import { MultiplayerGameView } from './components/MultiplayerGameView';
 import { AudioTestModal } from './components/AudioTestModal';
+import { GlobalVolumeBar } from './components/GlobalVolumeBar';
 
 const DEFAULT_SETTINGS: SingleGameSettings = {
   scopeType: 'categories',
@@ -104,6 +105,9 @@ export function App() {
 
   return (
     <main className="app-shell">
+      <div className="global-topbar">
+        <GlobalVolumeBar />
+      </div>
       {mp.roomState ? (
         mp.roomState.phase === 'LOBBY' ? (
           <MultiplayerLobby
