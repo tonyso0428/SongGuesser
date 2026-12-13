@@ -1,0 +1,247 @@
+import { useEffect, useState } from 'react';
+import { ALL_CATEGORIES, type SingleGameSettings } from '../shared/types';
+import { getTaipeiDateKey } from '../shared/prng';
+import { useCatalog } from './hooks/useCatalog';
+import { useMultiplayerRoom } from './hooks/useMultiplayerRoom';
+import { createSingleSession, type SingleSession } from './lib/singlePlayer';
+import {
+  getSavedNickname,
+  saveDailyCompletion,
+  saveNickname,
+  savePersonalBest,
+} from './lib/storage';
+import { sharedAudioController } from './lib/audio';
+import { HomeSetup } from './components/HomeSetup';
+import { SingleGameView } from './components/SingleGameView';
+import { SingleSummaryView } from './components/SingleSummaryView';
+import { MultiplayerLobby } from './components/MultiplayerLobby';
+import { MultiplayerGameView } from './components/MultiplayerGameView';
+import { AudioTestModal } from './components/AudioTestModal';
+import { GlobalVolumeBar } from './components/GlobalVolumeBar';
+
+const DEFAULT_SETTINGS: SingleGameSettings = {
+  scopeType: 'categories',
+  categories: [...ALL_CATEGORIES],
+  artists: [],
+  yearMin: 1990,
+  yearMax: 2026,
+  questionCount: 10,
+  answerMode: 'choice',
+  clipPosition: 'random',
+  clipDurationSec: 3,
+  optionCount: 4,
+  timeLimitSec: 0,
+  smartDistractors: true,
+};
+
+export function App() {
+  const catalog = useCatalog();
+  const mp = useMultiplayerRoom();
+
+  const [settings, setSettings] = useState<SingleGameSettings>(DEFAULT_SETTINGS);
+  const [singleSession, setSingleSession] = useState<SingleSession | null>(null);
+  const [isNewBest, setIsNewBest] = useState(false);
+  const [homeError, setHomeError] = useState<string | null>(null);
+  const [showAudioTest, setShowAudioTest] = useState(false);
+
+  // Invite URL detection: /?room=XXXX
+  const [inviteCode, setInviteCode] = useState<string | null>(() => {
+    const code = new URLSearchParams(window.location.search).get('room');
+    return code && /^[A-Za-z0-9]{4}$/.test(code) ? code.toUpperCase() : null;
+  });
+  const [inviteNickname, setInviteNickname] = useState(() => getSavedNickname());
+
+  useEffect(() => {
+    if (singleSession?.phase === 'finished') {
+      if (singleSession.mode === 'classic') {
+        setIsNewBest(savePersonalBest(singleSession.score));
+      } else if (singleSession.mode === 'daily' && singleSession.dateKey) {
+        saveDailyCompletion({
+          dateKey: singleSession.dateKey,
+          score: singleSession.score,
+          correct: singleSession.records.filter((r) => r.correct).length,
+          total: singleSession.rounds.length,
+        });
+      }
+    }
+  }, [singleSession?.phase]);
+
+  const startSingle = async (mode: 'classic' | 'daily') => {
+    setHomeError(null);
+    await sharedAudioController.unlock();
+    const res = createSingleSession(
+      catalog.songs,
+      settings,
+      mode,
+      mode === 'daily' ? getTaipeiDateKey() : undefined
+    );
+    if (!res.ok) {
+      setHomeError(res.error);
+      return;
+    }
+    setIsNewBest(false);
+    setSingleSession(res.session);
+  };
+
+  if (catalog.loading) {
+    return (
+      <main className="app-shell">
+        <div className="card loading-stage">
+          <h1 className="serif-title">音感日和 · 日語金曲猜歌站</h1>
+          <p className="muted-sm">正在載入 1990 至今的日語曲庫…</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (catalog.error) {
+    return (
+      <main className="app-shell">
+        <div className="card loading-stage">
+          <h1 className="serif-title">音感日和</h1>
+          <p className="audio-error">{catalog.error}</p>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="app-shell">
+      <div className="global-topbar">
+        <GlobalVolumeBar />
+      </div>
+      {mp.roomState ? (
+        mp.roomState.phase === 'LOBBY' ? (
+          <MultiplayerLobby
+            room={mp.roomState}
+            playerId={mp.playerId}
+            artistPacks={catalog.artistPacks}
+            allArtists={catalog.allArtists}
+            error={mp.error}
+            onSetReady={mp.setReady}
+            onUpdateSettings={mp.updateSettings}
+            onStartGame={mp.startGame}
+            onLeave={() => {
+              sharedAudioController.stop();
+              mp.leaveRoom();
+            }}
+          />
+        ) : (
+          <MultiplayerGameView
+            room={mp.roomState}
+            playerId={mp.playerId}
+            searchIndex={catalog.searchIndex}
+            clockOffsetMs={mp.clockOffsetMs}
+            feedback={mp.feedback}
+            onSubmitAnswer={mp.submitAnswer}
+            onNextRound={mp.nextRound}
+            onReturnToLobby={mp.returnToLobby}
+            onLeave={() => {
+              sharedAudioController.stop();
+              mp.leaveRoom();
+            }}
+          />
+        )
+      ) : inviteCode ? (
+        <div className="card invite-card">
+          <h2 className="serif-title" style={{ marginTop: 0 }}>
+            ⚡ 加入朋友的對戰房間（{inviteCode}）
+          </h2>
+          <p className="muted-sm">輸入暱稱即可直接連線進入房間，免註冊！</p>
+          <input
+            type="text"
+            className="text-input"
+            maxLength={16}
+            placeholder="輸入你的暱稱"
+            value={inviteNickname}
+            onChange={(e) => setInviteNickname(e.target.value)}
+          />
+          <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                setInviteCode(null);
+                const url = new URL(window.location.href);
+                url.searchParams.delete('room');
+                window.history.replaceState({}, '', url.toString());
+              }}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ flex: 1 }}
+              onClick={async () => {
+                const name = inviteNickname.trim() || '玩家';
+                saveNickname(name);
+                await sharedAudioController.unlock();
+                mp.joinRoom(inviteCode, name);
+                setInviteCode(null);
+              }}
+            >
+              加入房間 {inviteCode} →
+            </button>
+          </div>
+        </div>
+      ) : singleSession ? (
+        singleSession.phase === 'finished' ? (
+          <SingleSummaryView
+            session={singleSession}
+            isNewBest={isNewBest}
+            onPlayAgain={() => startSingle(singleSession.mode)}
+            onBackHome={() => {
+              sharedAudioController.stop();
+              setSingleSession(null);
+            }}
+          />
+        ) : (
+          <SingleGameView
+            session={singleSession}
+            searchIndex={catalog.searchIndex}
+            onUpdateSession={setSingleSession}
+            onExit={() => {
+              sharedAudioController.stop();
+              setSingleSession(null);
+            }}
+          />
+        )
+      ) : (
+        <HomeSetup
+          songs={catalog.songs}
+          categoryCounts={catalog.categoryCounts}
+          artistPacks={catalog.artistPacks}
+          allArtists={catalog.allArtists}
+          settings={settings}
+          onChangeSettings={setSettings}
+          onStartClassic={() => startSingle('classic')}
+          onStartDaily={() => startSingle('daily')}
+          onCreateRoom={async (name) => {
+            saveNickname(name);
+            await sharedAudioController.unlock();
+            await mp.createRoom(name);
+          }}
+          onJoinRoom={async (code, name) => {
+            saveNickname(name);
+            await sharedAudioController.unlock();
+            mp.joinRoom(code, name);
+          }}
+          onOpenAudioTest={() => setShowAudioTest(true)}
+          initialNickname={getSavedNickname()}
+          errorMessage={homeError ?? mp.error}
+        />
+      )}
+
+      {showAudioTest && (
+        <AudioTestModal
+          sampleSong={catalog.songs[0]}
+          onClose={() => {
+            sharedAudioController.stop();
+            setShowAudioTest(false);
+          }}
+        />
+      )}
+    </main>
+  );
+}
