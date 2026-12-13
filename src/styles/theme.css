@@ -1211,3 +1211,45 @@ a {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
+
+.artist-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.selected-artists-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.two-col-mini {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .two-col-mini {
+    grid-template-columns: 1fr;
+  }
+}
+
+.emoji-bar-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 14px 0;
+}
+
+.emoji-bar-grid .emoji-bar {
+  margin: 0;
+}
+
+.review-filter-row {
+  display: flex;
+  gap: 6px;
+}

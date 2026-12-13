@@ -38,14 +38,16 @@ function makeSong(overrides: Partial<Song> & { id: string }): Song {
 const defaultSettings: SingleGameSettings = {
   scopeType: 'categories',
   categories: ['jpop', 'anime'],
-  artistJa: null,
+  artists: [],
   yearMin: 1990,
   yearMax: 2026,
+  questionCount: 10,
   answerMode: 'choice',
   clipPosition: 'random',
   clipDurationSec: 3,
   optionCount: 4,
   timeLimitSec: 0,
+  smartDistractors: true,
 };
 
 describe('src/lib/singlePlayer', () => {
@@ -142,5 +144,55 @@ describe('src/lib/singlePlayer', () => {
     const share = buildDailyShareText(session, '2026-12-13');
     expect(share).toContain('2026-12-13');
     expect(share).toContain('🟩');
+  });
+
+  it('supports multi-artist selection and custom 25-question sessions with extra powerups', () => {
+    const songs: Song[] = [
+      ...Array.from({ length: 15 }, (_, i) => makeSong({ id: `a-${i}`, artistJa: 'Ado' })),
+      ...Array.from({ length: 15 }, (_, i) => makeSong({ id: `y-${i}`, artistJa: 'YOASOBI' })),
+      ...Array.from({ length: 10 }, (_, i) => makeSong({ id: `o-${i}`, artistJa: 'Other' })),
+    ];
+    const settings: SingleGameSettings = {
+      ...defaultSettings,
+      scopeType: 'artist',
+      artists: ['Ado', 'YOASOBI'],
+      questionCount: 25,
+    };
+    const filtered = filterSongsForSettings(songs, settings);
+    expect(filtered).toHaveLength(30);
+    expect(filtered.every((s) => s.artistJa === 'Ado' || s.artistJa === 'YOASOBI')).toBe(true);
+
+    const res = createSingleSession(songs, settings, 'classic');
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.session.rounds).toHaveLength(25);
+    expect(res.session.powerUps).toEqual({ fifty_fifty: 2, free_extend: 2, swap_song: 2 });
+  });
+
+  it('picks smart distractors matching vocalType and category before falling back', () => {
+    const answer = makeSong({
+      id: 'jp-ans',
+      artistJa: 'Ado',
+      categories: ['jpop'],
+      vocalType: 'female_solo',
+    });
+    const sameTypeSongs = [
+      makeSong({ id: 'jp-f1', artistJa: 'Aimer', categories: ['jpop'], vocalType: 'female_solo' }),
+      makeSong({ id: 'jp-f2', artistJa: 'LiSA', categories: ['jpop'], vocalType: 'female_solo' }),
+      makeSong({ id: 'jp-f3', artistJa: 'milet', categories: ['jpop'], vocalType: 'female_solo' }),
+    ];
+    const vocaloidSongs = [
+      makeSong({ id: 'voc-1', artistJa: 'DECO*27', categories: ['vocaloid'], vocalType: 'vocaloid' }),
+      makeSong({ id: 'voc-2', artistJa: 'Kanaria', categories: ['vocaloid'], vocalType: 'vocaloid' }),
+      makeSong({ id: 'voc-3', artistJa: 'ピノキオピー', categories: ['vocaloid'], vocalType: 'vocaloid' }),
+    ];
+    const pool = [answer, ...sameTypeSongs, ...vocaloidSongs];
+    const choices = generateChoices(answer, pool, 4, 'choice', createSeededRng('smart'), true);
+    const chosenIds = choices.map((c) => c.value);
+    expect(chosenIds).toContain('jp-ans');
+    expect(chosenIds).toContain('jp-f1');
+    expect(chosenIds).toContain('jp-f2');
+    expect(chosenIds).toContain('jp-f3');
+    expect(chosenIds.some((id) => id.startsWith('voc-'))).toBe(false);
   });
 });

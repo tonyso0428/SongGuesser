@@ -30,6 +30,7 @@ export function SingleGameView({
   const [progress, setProgress] = useState(0);
   const [audioError, setAudioError] = useState<string | null>(null);
   const [typingFeedback, setTypingFeedback] = useState<string | null>(null);
+  const [remainingSec, setRemainingSec] = useState<number>(session.settings.timeLimitSec);
   const roundOpenedAtRef = useRef<number>(Date.now());
 
   const round = session.rounds[session.currentIndex];
@@ -58,17 +59,50 @@ export function SingleGameView({
     [round, session.currentClipDurationSec]
   );
 
-  // Auto-play when entering a new round
+  // Auto-play on new round, and auto-play an 8s chorus snippet on reveal!
   useEffect(() => {
     if (session.phase === 'playing' && round) {
       roundOpenedAtRef.current = Date.now();
       setTypingFeedback(null);
+      setRemainingSec(session.settings.timeLimitSec);
       playCurrent(session.currentClipDurationSec);
+    } else if (session.phase === 'reveal' && round) {
+      setAudioError(null);
+      setPlaying(true);
+      setProgress(0);
+      void sharedAudioController.playClip({
+        previewUrl: round.song.previewUrl,
+        itunesTrackId: round.song.itunesTrackId,
+        startOffset: 8,
+        durationSec: 8,
+        onProgress: setProgress,
+        onEnded: () => setPlaying(false),
+        onError: () => setPlaying(false),
+      });
     }
     return () => {
       sharedAudioController.stop();
     };
   }, [session.currentIndex, round?.song.id, session.phase]);
+
+  // Countdown timer when timeLimitSec > 0
+  useEffect(() => {
+    if (session.phase !== 'playing' || session.settings.timeLimitSec <= 0) return;
+    const deadline = roundOpenedAtRef.current + session.settings.timeLimitSec * 1000;
+    const timer = setInterval(() => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setRemainingSec(left);
+      if (left <= 0) {
+        clearInterval(timer);
+        sharedAudioController.stop();
+        setPlaying(false);
+        onUpdateSession(
+          submitSingleAnswer(session, null, session.settings.timeLimitSec * 1000)
+        );
+      }
+    }, 250);
+    return () => clearInterval(timer);
+  }, [session.phase, session.currentIndex, session.settings.timeLimitSec, session, onUpdateSession]);
 
   // Keyboard shortcuts (Space replay, E extend, 1-9 choices, Enter next)
   useEffect(() => {
@@ -161,6 +195,9 @@ export function SingleGameView({
           {session.mode === 'daily' && <span className="tag-daily">每日挑戰</span>}
         </div>
         <div className="game-score-box">
+          {!isRevealed && session.settings.timeLimitSec > 0 && (
+            <span className="timer-pill">⏱ {remainingSec}s</span>
+          )}
           <span className="score-num">{session.score.toLocaleString()} 分</span>
           {session.combo > 1 && <span className="combo-badge">🔥 {session.combo} 連擊</span>}
         </div>

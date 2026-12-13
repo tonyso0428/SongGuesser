@@ -7,6 +7,7 @@ import type {
 } from '../../shared/types';
 import { createSeededRng, getTaipeiDateKey, pickDailySongs } from '../../shared/prng';
 import { calculateSingleScore } from '../../shared/scoring';
+import { orderDistractorCandidates } from '../../shared/distractors';
 
 export type PowerUpType = 'fifty_fifty' | 'free_extend' | 'swap_song';
 
@@ -55,7 +56,7 @@ export function filterSongsForSettings(songs: Song[], settings: SingleGameSettin
       return false;
     }
     if (settings.scopeType === 'artist') {
-      return settings.artistJa ? song.artistJa === settings.artistJa : false;
+      return settings.artists.length > 0 ? settings.artists.includes(song.artistJa) : false;
     }
     if (settings.categories.length === 0) return false;
     return song.categories.some((c) => settings.categories.includes(c));
@@ -83,16 +84,19 @@ export function generateChoices(
   pool: Song[],
   optionCount: OptionCount,
   answerMode: AnswerMode,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  smartDistractors = true
 ): ChoiceOption[] {
   if (answerMode === 'typing') return [];
+
+  const orderedCandidates = orderDistractorCandidates(answer, pool, smartDistractors, rng);
 
   if (answerMode === 'work') {
     const answerWork = answer.workTitleZh ?? answer.titleJa;
     const seenWorks = new Set<string>([answerWork]);
     const distractorWorks: ChoiceOption[] = [];
 
-    for (const candidate of shuffle(pool, rng)) {
+    for (const candidate of orderedCandidates) {
       if (!candidate.workTitleZh || seenWorks.has(candidate.workTitleZh)) continue;
       seenWorks.add(candidate.workTitleZh);
       distractorWorks.push({
@@ -115,7 +119,7 @@ export function generateChoices(
   const seenTitles = new Set<string>([answer.titleJa]);
   const distractors: ChoiceOption[] = [];
 
-  for (const candidate of shuffle(pool, rng)) {
+  for (const candidate of orderedCandidates) {
     if (seenIds.has(candidate.id) || seenTitles.has(candidate.titleJa)) continue;
     seenIds.add(candidate.id);
     seenTitles.add(candidate.titleJa);
@@ -173,13 +177,17 @@ export function createSingleSession(
         error: `目前篩選條件下僅有 ${eligible.length} 首歌，請放寬分類或年代範圍（至少需要 ${minNeeded} 首）。`,
       };
     }
-    selectedSongs = shuffle(eligible, rng).slice(0, Math.min(10, eligible.length));
+    selectedSongs = shuffle(eligible, rng).slice(
+      0,
+      Math.min(settings.questionCount || 10, eligible.length)
+    );
   }
 
   const effectiveSettings: SingleGameSettings =
     mode === 'daily'
       ? {
           ...settings,
+          questionCount: 10,
           answerMode: settings.answerMode === 'typing' ? 'typing' : 'choice',
           optionCount: 4,
           clipDurationSec: 3,
@@ -195,9 +203,13 @@ export function createSingleSession(
       eligible,
       effectiveSettings.optionCount,
       effectiveSettings.answerMode,
-      rng
+      rng,
+      effectiveSettings.smartDistractors
     ),
   }));
+
+  const initialPowerUpCount =
+    mode === 'daily' ? 0 : effectiveSettings.questionCount >= 20 ? 2 : 1;
 
   return {
     ok: true,
@@ -217,10 +229,11 @@ export function createSingleSession(
       extensionsUsed: 0,
       eliminatedChoices: [],
       typingHintText: null,
-      powerUps:
-        mode === 'daily'
-          ? { fifty_fifty: 0, free_extend: 0, swap_song: 0 }
-          : { fifty_fifty: 1, free_extend: 1, swap_song: 1 },
+      powerUps: {
+        fifty_fifty: initialPowerUpCount,
+        free_extend: initialPowerUpCount,
+        swap_song: initialPowerUpCount,
+      },
       records: [],
       lastAnswerCorrect: null,
       lastPointsEarned: 0,
@@ -301,7 +314,9 @@ export function usePowerUp(session: SingleSession, type: PowerUpType): SingleSes
         replacement,
         session.pool,
         session.settings.optionCount,
-        session.settings.answerMode
+        session.settings.answerMode,
+        Math.random,
+        session.settings.smartDistractors
       ),
     };
     const nextRounds = [...session.rounds];

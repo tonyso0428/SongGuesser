@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ALL_CATEGORIES,
   CATEGORY_LABELS,
@@ -13,6 +13,7 @@ interface MultiplayerLobbyProps {
   room: RoomPublicState;
   playerId: string;
   artistPacks: ArtistPack[];
+  allArtists: ArtistPack[];
   error?: string | null;
   onSetReady: (ready: boolean) => void;
   onUpdateSettings: (patch: Partial<RoomSettings>) => void;
@@ -24,6 +25,7 @@ export function MultiplayerLobby({
   room,
   playerId,
   artistPacks,
+  allArtists,
   error,
   onSetReady,
   onUpdateSettings,
@@ -31,9 +33,21 @@ export function MultiplayerLobby({
   onLeave,
 }: MultiplayerLobbyProps) {
   const [copied, setCopied] = useState(false);
+  const [artistQuery, setArtistQuery] = useState('');
   const isHost = room.hostId === playerId;
   const me = room.players.find((p) => p.id === playerId);
   const inviteUrl = `${window.location.origin}/?room=${room.code}`;
+
+  const filteredArtists = useMemo(() => {
+    const q = artistQuery.trim().toLowerCase();
+    const base = q ? allArtists : artistPacks;
+    if (!q) return base;
+    return base.filter(
+      (a) =>
+        a.artistJa.toLowerCase().includes(q) ||
+        (a.artistZh?.toLowerCase().includes(q) ?? false)
+    );
+  }, [allArtists, artistPacks, artistQuery]);
 
   const handleCopyInvite = async () => {
     try {
@@ -57,6 +71,15 @@ export function MultiplayerLobby({
       ? room.settings.categories.filter((c) => c !== cat)
       : [...room.settings.categories, cat];
     onUpdateSettings({ scopeType: 'categories', categories: next });
+  };
+
+  const toggleArtist = (artistJa: string) => {
+    if (!isHost) return;
+    const exists = room.settings.artists.includes(artistJa);
+    const next = exists
+      ? room.settings.artists.filter((a) => a !== artistJa)
+      : [...room.settings.artists, artistJa];
+    onUpdateSettings({ scopeType: 'artist', artists: next });
   };
 
   return (
@@ -119,20 +142,15 @@ export function MultiplayerLobby({
               className={`seg-btn ${room.settings.scopeType === 'categories' ? 'active' : ''}`}
               onClick={() => onUpdateSettings({ scopeType: 'categories' })}
             >
-              依分類
+              依分類複選
             </button>
             <button
               type="button"
               disabled={!isHost}
               className={`seg-btn ${room.settings.scopeType === 'artist' ? 'active' : ''}`}
-              onClick={() =>
-                onUpdateSettings({
-                  scopeType: 'artist',
-                  artistJa: room.settings.artistJa ?? artistPacks[0]?.artistJa ?? null,
-                })
-              }
+              onClick={() => onUpdateSettings({ scopeType: 'artist' })}
             >
-              依歌手專場
+              依歌手多選（{room.settings.artists.length}）
             </button>
           </div>
 
@@ -151,20 +169,41 @@ export function MultiplayerLobby({
               ))}
             </div>
           ) : (
-            <select
-              className="text-input"
-              disabled={!isHost}
-              value={room.settings.artistJa ?? ''}
-              onChange={(e) =>
-                onUpdateSettings({ scopeType: 'artist', artistJa: e.target.value || null })
-              }
-            >
-              {artistPacks.map((a) => (
-                <option key={a.artistJa} value={a.artistJa}>
-                  {a.artistJa} ({a.count} 首)
-                </option>
-              ))}
-            </select>
+            <div className="artist-picker">
+              <div className="artist-toolbar">
+                <input
+                  type="text"
+                  className="text-input"
+                  disabled={!isHost}
+                  placeholder={`搜尋全部 ${allArtists.length} 位歌手（可多選）`}
+                  value={artistQuery}
+                  onChange={(e) => setArtistQuery(e.target.value)}
+                />
+                {isHost && room.settings.artists.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn-secondary mini-btn"
+                    onClick={() => onUpdateSettings({ artists: [] })}
+                  >
+                    清空 ({room.settings.artists.length})
+                  </button>
+                )}
+              </div>
+              <div className="artist-scroll">
+                {filteredArtists.map((a) => (
+                  <button
+                    key={a.artistJa}
+                    type="button"
+                    disabled={!isHost}
+                    className={`chip ${room.settings.artists.includes(a.artistJa) ? 'active' : ''}`}
+                    onClick={() => toggleArtist(a.artistJa)}
+                  >
+                    <span>{a.artistJa}</span>
+                    <span className="chip-count">{a.count}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
 
           <div className="difficulty-grid" style={{ marginTop: 14 }}>
@@ -188,7 +227,7 @@ export function MultiplayerLobby({
             <div>
               <span className="mini-label">題數</span>
               <div className="segmented-row compact">
-                {([5, 10, 15] as const).map((q) => (
+                {([5, 10, 15, 20, 25, 30] as const).map((q) => (
                   <button
                     key={q}
                     type="button"
@@ -199,6 +238,78 @@ export function MultiplayerLobby({
                     {q} 題
                   </button>
                 ))}
+              </div>
+            </div>
+
+            {room.settings.answerMode !== 'typing' && (
+              <div className="two-col-mini">
+                <div>
+                  <span className="mini-label">選項數量</span>
+                  <div className="segmented-row compact">
+                    {([4, 6] as const).map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        disabled={!isHost}
+                        className={`seg-btn ${room.settings.optionCount === cnt ? 'active' : ''}`}
+                        onClick={() => onUpdateSettings({ optionCount: cnt })}
+                      >
+                        {cnt} 選 1
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <span className="mini-label">干擾選項</span>
+                  <div className="segmented-row compact">
+                    <button
+                      type="button"
+                      disabled={!isHost}
+                      className={`seg-btn ${room.settings.smartDistractors ? 'active' : ''}`}
+                      onClick={() => onUpdateSettings({ smartDistractors: true })}
+                    >
+                      同類型
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!isHost}
+                      className={`seg-btn ${!room.settings.smartDistractors ? 'active' : ''}`}
+                      onClick={() => onUpdateSettings({ smartDistractors: false })}
+                    >
+                      隨機
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div>
+              <span className="mini-label">
+                年代範圍：{room.settings.yearMin} – {room.settings.yearMax}
+              </span>
+              <div className="year-inputs">
+                <input
+                  type="range"
+                  min={1990}
+                  max={2026}
+                  disabled={!isHost}
+                  value={room.settings.yearMin}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    onUpdateSettings({ yearMin: Math.min(v, room.settings.yearMax) });
+                  }}
+                />
+                <input
+                  type="range"
+                  min={1990}
+                  max={2026}
+                  disabled={!isHost}
+                  value={room.settings.yearMax}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    onUpdateSettings({ yearMax: Math.max(v, room.settings.yearMin) });
+                  }}
+                />
               </div>
             </div>
 

@@ -29,6 +29,15 @@ export const ALL_CATEGORIES: SongCategory[] = [
 
 export type WorkType = 'anime' | 'drama' | 'movie' | null;
 
+export type VocalType =
+  | 'female_solo'
+  | 'male_solo'
+  | 'band_female'
+  | 'band_male'
+  | 'duo_group'
+  | 'vocaloid'
+  | 'vtuber_utaite';
+
 export interface Song {
   id: string;
   itunesTrackId: number;
@@ -41,6 +50,7 @@ export interface Song {
   artistRomaji: string;
   year: number;
   categories: SongCategory[];
+  vocalType?: VocalType;
   workTitleZh: string | null;
   workTitleJa: string | null;
   workType: WorkType;
@@ -57,28 +67,31 @@ export type OptionCount = 4 | 6 | 9;
 export interface SingleGameSettings {
   scopeType: 'categories' | 'artist';
   categories: SongCategory[];
-  artistJa: string | null;
+  artists: string[];
   yearMin: number;
   yearMax: number;
+  questionCount: 10 | 20 | 25 | 30;
   answerMode: AnswerMode;
   clipPosition: ClipPosition;
   clipDurationSec: 5 | 3 | 1.5;
   optionCount: OptionCount;
   timeLimitSec: 0 | 10 | 15 | 20 | 30;
+  smartDistractors: boolean;
 }
 
 export interface RoomSettings {
   scopeType: 'categories' | 'artist';
   categories: SongCategory[];
-  artistJa: string | null;
+  artists: string[];
   yearMin: number;
   yearMax: number;
-  questionCount: 5 | 10 | 15;
+  questionCount: 5 | 10 | 15 | 20 | 25 | 30;
   answerMode: AnswerMode;
   optionCount: 4 | 6;
   clipPosition: ClipPosition;
   clipDurationSec: 3 | 5 | 8;
   timeLimitSec: 15 | 20 | 30;
+  smartDistractors: boolean;
 }
 
 export type RoundPhase = 'LOBBY' | 'LOADING' | 'PLAYING' | 'REVEAL' | 'FINISHED';

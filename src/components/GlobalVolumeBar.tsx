@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { sharedAudioController } from '../lib/audio';
 
 export function GlobalVolumeBar() {
@@ -11,11 +11,27 @@ export function GlobalVolumeBar() {
     setMuted(sharedAudioController.isMuted());
   };
 
-  const handleToggleMute = () => {
-    const nextMuted = !muted;
-    setMuted(nextMuted);
-    sharedAudioController.setMuted(nextMuted);
-  };
+  const handleToggleMute = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      sharedAudioController.setMuted(next);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+      if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        handleToggleMute();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleToggleMute]);
 
   const icon = muted || volume === 0 ? '🔇' : volume < 45 ? '🔉' : '🔊';
 
@@ -25,7 +41,7 @@ export function GlobalVolumeBar() {
         type="button"
         className="volume-mute-btn"
         onClick={handleToggleMute}
-        title={muted ? '取消靜音' : '靜音'}
+        title={muted ? '取消靜音 (M)' : '靜音 (M)'}
       >
         {icon}
       </button>

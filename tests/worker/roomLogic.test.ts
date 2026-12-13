@@ -139,4 +139,15 @@ describe('worker/roomLogic', () => {
     expect(fbRight.correct).toBe(true);
     expect(fbRight.locked).toBe(true);
   });
+
+  it('prunes disconnected players while in LOBBY so seats are freed', () => {
+    const engine = new RoomEngine('PRUN');
+    engine.joinPlayer('p1', '房主', 1000);
+    engine.joinPlayer('p2', '暫離者', 1000);
+    expect(engine.getPublicSnapshot(1000).players).toHaveLength(2);
+
+    engine.disconnectPlayer('p2', 2000);
+    expect(engine.getPublicSnapshot(2000).players).toHaveLength(1);
+    expect(engine.getPublicSnapshot(2000).players[0].id).toBe('p1');
+  });
 });

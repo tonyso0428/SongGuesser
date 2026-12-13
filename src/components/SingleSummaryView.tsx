@@ -18,6 +18,7 @@ export function SingleSummaryView({
 }: SingleSummaryViewProps) {
   const [copied, setCopied] = useState(false);
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [onlyWrong, setOnlyWrong] = useState(false);
 
   const correctCount = session.records.filter((r) => r.correct).length;
   const rank = getRankTitle(correctCount, session.rounds.length);
@@ -32,9 +33,15 @@ export function SingleSummaryView({
         ).toFixed(1)
       : '—';
 
-  const emojiBar = session.records
-    .map((r) => (r.correct ? '🟩' : r.skipped ? '⬛' : '🟥'))
-    .join('');
+  const emojiList = session.records.map((r) => (r.correct ? '🟩' : r.skipped ? '⬛' : '🟥'));
+  const emojiRows: string[] = [];
+  for (let i = 0; i < emojiList.length; i += 10) {
+    emojiRows.push(emojiList.slice(i, i + 10).join(''));
+  }
+  const emojiBar = emojiRows.join('\n');
+  const visibleRecords = onlyWrong
+    ? session.records.filter((r) => !r.correct)
+    : session.records;
 
   const handleCopyShare = async () => {
     const text =
@@ -76,7 +83,13 @@ export function SingleSummaryView({
           {session.score.toLocaleString()} <span className="score-unit">分</span>
           {isNewBest && <span className="badge-newbest">新紀錄！</span>}
         </div>
-        <div className="emoji-bar">{emojiBar}</div>
+        <div className="emoji-bar-grid">
+          {emojiRows.map((row, idx) => (
+            <div key={idx} className="emoji-bar">
+              {row}
+            </div>
+          ))}
+        </div>
 
         <div className="summary-metrics">
           <div>
@@ -109,9 +122,29 @@ export function SingleSummaryView({
       </div>
 
       <div className="card review-list-card">
-        <h3 className="section-label">本局歌單復盤</h3>
-        <div className="review-list">
-          {session.records.map((rec, idx) => (
+        <div className="section-head-row">
+          <h3 className="section-label" style={{ marginBottom: 0 }}>
+            本局歌單復盤（{visibleRecords.length} 首）
+          </h3>
+          <div className="review-filter-row">
+            <button
+              type="button"
+              className={`chip ${!onlyWrong ? 'active' : ''}`}
+              onClick={() => setOnlyWrong(false)}
+            >
+              全部 ({session.records.length})
+            </button>
+            <button
+              type="button"
+              className={`chip ${onlyWrong ? 'active' : ''}`}
+              onClick={() => setOnlyWrong(true)}
+            >
+              只看答錯 ({session.records.length - correctCount})
+            </button>
+          </div>
+        </div>
+        <div className="review-list" style={{ marginTop: 12 }}>
+          {visibleRecords.map((rec, idx) => (
             <div key={`${rec.song.id}-${idx}`} className="review-row">
               <span className={`review-badge ${rec.correct ? 'ok' : 'miss'}`}>
                 {idx + 1}

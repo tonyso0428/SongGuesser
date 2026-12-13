@@ -10,6 +10,7 @@ import {
   type Song,
 } from '../shared/types';
 import { calculateMultiplayerScore } from '../shared/scoring';
+import { orderDistractorCandidates } from '../shared/distractors';
 
 const ROOM_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const MAX_PLAYERS = 12;
@@ -55,7 +56,7 @@ export class RoomEngine {
   private settings: RoomSettings = {
     scopeType: 'categories',
     categories: [...ALL_CATEGORIES],
-    artistJa: null,
+    artists: [],
     yearMin: 1990,
     yearMax: 2026,
     questionCount: 10,
@@ -64,6 +65,7 @@ export class RoomEngine {
     clipPosition: 'random',
     clipDurationSec: 3,
     timeLimitSec: 20,
+    smartDistractors: true,
   };
 
   private players = new Map<string, RoomPlayer>();
@@ -144,7 +146,12 @@ export class RoomEngine {
   disconnectPlayer(playerId: string, now: number): { earlyRevealAt?: number } {
     const player = this.players.get(playerId);
     if (!player) return {};
-    player.connected = false;
+
+    if (this.phase === 'LOBBY') {
+      this.players.delete(playerId);
+    } else {
+      player.connected = false;
+    }
 
     if (this.hostId === playerId) {
       const nextHost = Array.from(this.players.values()).find((p) => p.connected);
@@ -176,12 +183,13 @@ export class RoomEngine {
   private buildChoices(answer: Song, pool: Song[]): ChoiceOption[] {
     if (this.settings.answerMode === 'typing') return [];
     const count = this.settings.optionCount;
+    const ordered = orderDistractorCandidates(answer, pool, this.settings.smartDistractors);
 
     if (this.settings.answerMode === 'work') {
       const ansWork = answer.workTitleZh ?? answer.titleJa;
       const seen = new Set<string>([ansWork]);
       const distractors: ChoiceOption[] = [];
-      for (const c of shuffle(pool)) {
+      for (const c of ordered) {
         if (!c.workTitleZh || seen.has(c.workTitleZh)) continue;
         seen.add(c.workTitleZh);
         distractors.push({
@@ -200,7 +208,7 @@ export class RoomEngine {
     const seenIds = new Set<string>([answer.id]);
     const seenTitles = new Set<string>([answer.titleJa]);
     const distractors: ChoiceOption[] = [];
-    for (const c of shuffle(pool)) {
+    for (const c of ordered) {
       if (seenIds.has(c.id) || seenTitles.has(c.titleJa)) continue;
       seenIds.add(c.id);
       seenTitles.add(c.titleJa);
@@ -241,7 +249,9 @@ export class RoomEngine {
         return false;
       }
       if (this.settings.scopeType === 'artist') {
-        return this.settings.artistJa ? song.artistJa === this.settings.artistJa : false;
+        return this.settings.artists.length > 0
+          ? this.settings.artists.includes(song.artistJa)
+          : false;
       }
       return song.categories.some((c) => this.settings.categories.includes(c));
     });

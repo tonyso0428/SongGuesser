@@ -15,6 +15,7 @@ interface HomeSetupProps {
   songs: Song[];
   categoryCounts: Record<SongCategory, number>;
   artistPacks: ArtistPack[];
+  allArtists: ArtistPack[];
   settings: SingleGameSettings;
   onChangeSettings: (next: SingleGameSettings) => void;
   onStartClassic: () => void;
@@ -30,6 +31,7 @@ export function HomeSetup({
   songs,
   categoryCounts,
   artistPacks,
+  allArtists,
   settings,
   onChangeSettings,
   onStartClassic,
@@ -58,15 +60,17 @@ export function HomeSetup({
   const canStartClassic =
     settings.answerMode === 'work' ? distinctWorkCount >= 4 : eligibleCount >= 4;
 
+  // When searching, search ALL 174+ artists; otherwise show all artists with >= 3 songs
   const filteredArtists = useMemo(() => {
     const q = artistQuery.trim().toLowerCase();
-    if (!q) return artistPacks;
-    return artistPacks.filter(
+    const base = q ? allArtists : artistPacks;
+    if (!q) return base;
+    return base.filter(
       (a) =>
         a.artistJa.toLowerCase().includes(q) ||
         (a.artistZh?.toLowerCase().includes(q) ?? false)
     );
-  }, [artistPacks, artistQuery]);
+  }, [allArtists, artistPacks, artistQuery]);
 
   const todayKey = getTaipeiDateKey();
   const dailyDone = getDailyCompletion(todayKey);
@@ -78,6 +82,14 @@ export function HomeSetup({
       ? settings.categories.filter((c) => c !== cat)
       : [...settings.categories, cat];
     onChangeSettings({ ...settings, scopeType: 'categories', categories: next });
+  };
+
+  const toggleArtist = (artistJa: string) => {
+    const exists = settings.artists.includes(artistJa);
+    const next = exists
+      ? settings.artists.filter((a) => a !== artistJa)
+      : [...settings.artists, artistJa];
+    onChangeSettings({ ...settings, scopeType: 'artist', artists: next });
   };
 
   return (
@@ -97,7 +109,7 @@ export function HomeSetup({
         </div>
         <div className="header-stats">
           <span className="stat-pill">收錄 {songs.length.toLocaleString()} 首</span>
-          <span className="stat-pill">{artistPacks.length} 位歌手專場</span>
+          <span className="stat-pill">{allArtists.length} 位歌手</span>
           {personalBest > 0 && <span className="stat-pill gold">最佳 {personalBest} 分</span>}
         </div>
       </header>
@@ -114,8 +126,8 @@ export function HomeSetup({
               className={`mode-card ${selectedTab === 'classic' ? 'selected' : ''}`}
               onClick={() => setSelectedTab('classic')}
             >
-              <div className="mode-title">🎵 經典十題（單人）</div>
-              <div className="mode-desc">自訂曲庫與難度，10 首拼速度、連擊與道具策略</div>
+              <div className="mode-title">🎵 經典挑戰（單人 · 10～30 題）</div>
+              <div className="mode-desc">自訂多選歌手／曲風、題數與同聲線高難度干擾項</div>
             </button>
 
             <button
@@ -146,14 +158,14 @@ export function HomeSetup({
               className="howto-toggle"
               onClick={() => setShowHowTo((v) => !v)}
             >
-              <span>怎麼玩與計分規則</span>
+              <span>怎麼玩與快捷鍵</span>
               <span>{showHowTo ? '▲' : '▼'}</span>
             </button>
             {showHowTo && (
               <ul className="howto-list">
-                <li>單人模式支援 3s → 6s → 12s 延長片段，以及「刪去一半／提示字」、「免費延長」、「換一首」三項道具。</li>
-                <li>打字模式支援<strong>日文原名、假名、羅馬音、繁中譯名與歌手名</strong>模糊自動補全，免日文輸入法即可暢玩。</li>
-                <li>線上對戰大家同步聽歌搶答，限時內答對保底 500 分，依速度最高 +500 分，首答額外 +100 分。</li>
+                <li><strong>智能同類型干擾</strong>：自動從相同聲線（女獨唱／男獨唱／女主唱樂團／男主唱樂團／Vocaloid／虛擬唱見等）與相同曲風抽出混淆選項。</li>
+                <li>打字模式支援<strong>日文原名、假名、羅馬音、繁中譯名與歌手名</strong>模糊自動補全。</li>
+                <li>快捷鍵：<code>Space</code> 重播、<code>E</code> 延長片段、<code>1–9</code> 選選項、<code>Enter</code> 下一首、<code>M</code> 全局靜音。</li>
               </ul>
             )}
           </div>
@@ -268,15 +280,9 @@ export function HomeSetup({
                 <button
                   type="button"
                   className={`seg-btn ${settings.scopeType === 'artist' ? 'active' : ''}`}
-                  onClick={() =>
-                    onChangeSettings({
-                      ...settings,
-                      scopeType: 'artist',
-                      artistJa: settings.artistJa ?? artistPacks[0]?.artistJa ?? null,
-                    })
-                  }
+                  onClick={() => onChangeSettings({ ...settings, scopeType: 'artist' })}
                 >
-                  依歌手專場（{artistPacks.length}）
+                  依歌手多選（{artistPacks.length}+）
                 </button>
               </div>
 
@@ -299,40 +305,62 @@ export function HomeSetup({
                 </div>
               ) : (
                 <div className="artist-picker">
-                  <input
-                    type="text"
-                    className="text-input"
-                    placeholder="搜尋歌手（例如：YOASOBI、米津、Ado、宇多田…）"
-                    value={artistQuery}
-                    onChange={(e) => setArtistQuery(e.target.value)}
-                  />
-                  <div className="artist-scroll">
-                    {filteredArtists.map((a) => (
+                  <div className="artist-toolbar">
+                    <input
+                      type="text"
+                      className="text-input"
+                      placeholder={`搜尋全部 ${allArtists.length} 位歌手（可多選，如 LiSA、Eve、YOASOBI…）`}
+                      value={artistQuery}
+                      onChange={(e) => setArtistQuery(e.target.value)}
+                    />
+                    {settings.artists.length > 0 && (
                       <button
-                        key={a.artistJa}
                         type="button"
-                        className={`chip ${settings.artistJa === a.artistJa ? 'active' : ''}`}
-                        onClick={() =>
-                          onChangeSettings({
-                            ...settings,
-                            scopeType: 'artist',
-                            artistJa: a.artistJa,
-                          })
-                        }
+                        className="btn-secondary mini-btn"
+                        onClick={() => onChangeSettings({ ...settings, artists: [] })}
                       >
-                        <span>
-                          {a.artistJa}
-                          {a.artistZh && a.artistZh !== a.artistJa ? ` (${a.artistZh})` : ''}
-                        </span>
-                        <span className="chip-count">{a.count}</span>
+                        清空 ({settings.artists.length})
                       </button>
-                    ))}
+                    )}
+                  </div>
+                  {settings.artists.length > 0 && (
+                    <div className="selected-artists-row">
+                      {settings.artists.map((name) => (
+                        <button
+                          key={name}
+                          type="button"
+                          className="chip active"
+                          onClick={() => toggleArtist(name)}
+                        >
+                          {name} ×
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="artist-scroll">
+                    {filteredArtists.map((a) => {
+                      const selected = settings.artists.includes(a.artistJa);
+                      return (
+                        <button
+                          key={a.artistJa}
+                          type="button"
+                          className={`chip ${selected ? 'active' : ''}`}
+                          onClick={() => toggleArtist(a.artistJa)}
+                        >
+                          <span>
+                            {a.artistJa}
+                            {a.artistZh && a.artistZh !== a.artistJa ? ` (${a.artistZh})` : ''}
+                          </span>
+                          <span className="chip-count">{a.count}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
 
               <h2 className="section-label" style={{ marginTop: 18 }}>
-                3. 作答方式與難度
+                3. 作答方式、題數與難度
               </h2>
               <div className="segmented-row">
                 <button
@@ -359,6 +387,22 @@ export function HomeSetup({
               </div>
 
               <div className="difficulty-grid">
+                <div>
+                  <span className="mini-label">每局題數（20 題以上道具 ×2）</span>
+                  <div className="segmented-row compact">
+                    {([10, 20, 25, 30] as const).map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        className={`seg-btn ${settings.questionCount === cnt ? 'active' : ''}`}
+                        onClick={() => onChangeSettings({ ...settings, questionCount: cnt })}
+                      >
+                        {cnt} 題
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div>
                   <span className="mini-label">
                     年代範圍：{settings.yearMin} – {settings.yearMax}
@@ -393,36 +437,94 @@ export function HomeSetup({
                   </div>
                 </div>
 
+                <div className="two-col-mini">
+                  <div>
+                    <span className="mini-label">初始片段秒數</span>
+                    <div className="segmented-row compact">
+                      {([5, 3, 1.5] as const).map((sec) => (
+                        <button
+                          key={sec}
+                          type="button"
+                          className={`seg-btn ${settings.clipDurationSec === sec ? 'active' : ''}`}
+                          onClick={() => onChangeSettings({ ...settings, clipDurationSec: sec })}
+                        >
+                          {sec}s
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="mini-label">片段位置</span>
+                    <div className="segmented-row compact">
+                      <button
+                        type="button"
+                        className={`seg-btn ${settings.clipPosition === 'random' ? 'active' : ''}`}
+                        onClick={() => onChangeSettings({ ...settings, clipPosition: 'random' })}
+                      >
+                        隨機片段
+                      </button>
+                      <button
+                        type="button"
+                        className={`seg-btn ${settings.clipPosition === 'chorus' ? 'active' : ''}`}
+                        onClick={() => onChangeSettings({ ...settings, clipPosition: 'chorus' })}
+                      >
+                        副歌中段
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
                 <div>
-                  <span className="mini-label">初始片段秒數</span>
+                  <span className="mini-label">每題作答限時</span>
                   <div className="segmented-row compact">
-                    {([5, 3, 1.5] as const).map((sec) => (
+                    {([0, 10, 15, 20, 30] as const).map((sec) => (
                       <button
                         key={sec}
                         type="button"
-                        className={`seg-btn ${settings.clipDurationSec === sec ? 'active' : ''}`}
-                        onClick={() => onChangeSettings({ ...settings, clipDurationSec: sec })}
+                        className={`seg-btn ${settings.timeLimitSec === sec ? 'active' : ''}`}
+                        onClick={() => onChangeSettings({ ...settings, timeLimitSec: sec })}
                       >
-                        {sec === 5 ? '輕鬆 5s' : sec === 3 ? '普通 3s' : '地獄 1.5s'}
+                        {sec === 0 ? '不限' : `${sec}s`}
                       </button>
                     ))}
                   </div>
                 </div>
 
                 {settings.answerMode !== 'typing' && (
-                  <div>
-                    <span className="mini-label">選項數量</span>
-                    <div className="segmented-row compact">
-                      {([4, 6, 9] as const).map((cnt) => (
+                  <div className="two-col-mini">
+                    <div>
+                      <span className="mini-label">選項數量</span>
+                      <div className="segmented-row compact">
+                        {([4, 6, 9] as const).map((cnt) => (
+                          <button
+                            key={cnt}
+                            type="button"
+                            className={`seg-btn ${settings.optionCount === cnt ? 'active' : ''}`}
+                            onClick={() => onChangeSettings({ ...settings, optionCount: cnt })}
+                          >
+                            {cnt} 選 1
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="mini-label">干擾選項難度</span>
+                      <div className="segmented-row compact">
                         <button
-                          key={cnt}
                           type="button"
-                          className={`seg-btn ${settings.optionCount === cnt ? 'active' : ''}`}
-                          onClick={() => onChangeSettings({ ...settings, optionCount: cnt })}
+                          className={`seg-btn ${settings.smartDistractors ? 'active' : ''}`}
+                          onClick={() => onChangeSettings({ ...settings, smartDistractors: true })}
                         >
-                          {cnt} 選 1
+                          同類型高難度
                         </button>
-                      ))}
+                        <button
+                          type="button"
+                          className={`seg-btn ${!settings.smartDistractors ? 'active' : ''}`}
+                          onClick={() => onChangeSettings({ ...settings, smartDistractors: false })}
+                        >
+                          完全隨機
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -434,7 +536,7 @@ export function HomeSetup({
                 disabled={!canStartClassic}
                 onClick={onStartClassic}
               >
-                ▶ 開始經典十題
+                ▶ 開始 {Math.min(settings.questionCount, eligibleCount)} 題挑戰
               </button>
             </>
           )}

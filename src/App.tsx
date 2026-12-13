@@ -22,14 +22,16 @@ import { GlobalVolumeBar } from './components/GlobalVolumeBar';
 const DEFAULT_SETTINGS: SingleGameSettings = {
   scopeType: 'categories',
   categories: [...ALL_CATEGORIES],
-  artistJa: null,
+  artists: [],
   yearMin: 1990,
   yearMax: 2026,
+  questionCount: 10,
   answerMode: 'choice',
   clipPosition: 'random',
   clipDurationSec: 3,
   optionCount: 4,
   timeLimitSec: 0,
+  smartDistractors: true,
 };
 
 export function App() {
@@ -114,6 +116,7 @@ export function App() {
             room={mp.roomState}
             playerId={mp.playerId}
             artistPacks={catalog.artistPacks}
+            allArtists={catalog.allArtists}
             error={mp.error}
             onSetReady={mp.setReady}
             onUpdateSettings={mp.updateSettings}
@@ -209,6 +212,7 @@ export function App() {
           songs={catalog.songs}
           categoryCounts={catalog.categoryCounts}
           artistPacks={catalog.artistPacks}
+          allArtists={catalog.allArtists}
           settings={settings}
           onChangeSettings={setSettings}
           onStartClassic={() => startSingle('classic')}

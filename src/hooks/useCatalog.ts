@@ -13,6 +13,7 @@ export interface CatalogState {
   searchIndex: SearchIndexEntry[];
   categoryCounts: Record<SongCategory, number>;
   artistPacks: ArtistPack[];
+  allArtists: ArtistPack[];
   loading: boolean;
   error: string | null;
 }
@@ -64,7 +65,7 @@ export function useCatalog(): CatalogState {
     return counts;
   }, [songs]);
 
-  const artistPacks = useMemo(() => {
+  const allArtists = useMemo(() => {
     const map = new Map<string, ArtistPack>();
     for (const s of songs) {
       const cur = map.get(s.artistJa) ?? {
@@ -75,10 +76,13 @@ export function useCatalog(): CatalogState {
       cur.count += 1;
       map.set(s.artistJa, cur);
     }
-    return Array.from(map.values())
-      .filter((a) => a.count >= 15)
-      .sort((a, b) => b.count - a.count);
+    return Array.from(map.values()).sort((a, b) => b.count - a.count);
   }, [songs]);
 
-  return { songs, searchIndex, categoryCounts, artistPacks, loading, error };
+  const artistPacks = useMemo(
+    () => allArtists.filter((a) => a.count >= 3),
+    [allArtists]
+  );
+
+  return { songs, searchIndex, categoryCounts, artistPacks, allArtists, loading, error };
 }
