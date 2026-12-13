@@ -1,0 +1,405 @@
+import type {
+  AnswerMode,
+  ChoiceOption,
+  OptionCount,
+  SingleGameSettings,
+  Song,
+} from '../../shared/types';
+import { createSeededRng, getTaipeiDateKey, pickDailySongs } from '../../shared/prng';
+import { calculateSingleScore } from '../../shared/scoring';
+
+export type PowerUpType = 'fifty_fifty' | 'free_extend' | 'swap_song';
+
+export interface SingleRound {
+  song: Song;
+  startOffset: number;
+  choices: ChoiceOption[];
+}
+
+export interface SingleRoundRecord {
+  song: Song;
+  correct: boolean;
+  skipped: boolean;
+  elapsedMs: number;
+  pointsEarned: number;
+}
+
+export interface SingleSession {
+  mode: 'classic' | 'daily';
+  dateKey?: string;
+  settings: SingleGameSettings;
+  pool: Song[];
+  rounds: SingleRound[];
+  currentIndex: number;
+  phase: 'playing' | 'reveal' | 'finished';
+  score: number;
+  combo: number;
+  maxCombo: number;
+  currentClipDurationSec: number;
+  extensionStep: number; // 0 = base, 1 = 6s, 2 = 12s
+  extensionsUsed: number; // paid extensions only
+  eliminatedChoices: string[];
+  typingHintText: string | null;
+  powerUps: Record<PowerUpType, number>;
+  records: SingleRoundRecord[];
+  lastAnswerCorrect: boolean | null;
+  lastPointsEarned: number;
+}
+
+export function filterSongsForSettings(songs: Song[], settings: SingleGameSettings): Song[] {
+  return songs.filter((song) => {
+    if (song.year < Math.max(1990, settings.yearMin) || song.year > settings.yearMax) {
+      return false;
+    }
+    if (settings.answerMode === 'work' && !song.workTitleZh) {
+      return false;
+    }
+    if (settings.scopeType === 'artist') {
+      return settings.artistJa ? song.artistJa === settings.artistJa : false;
+    }
+    if (settings.categories.length === 0) return false;
+    return song.categories.some((c) => settings.categories.includes(c));
+  });
+}
+
+function pickStartOffset(position: SingleGameSettings['clipPosition'], rng: () => number): number {
+  if (position === 'chorus') {
+    return Number((6 + rng() * 6).toFixed(1));
+  }
+  return Number((2 + rng() * 14).toFixed(1));
+}
+
+function shuffle<T>(arr: T[], rng: () => number): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function generateChoices(
+  answer: Song,
+  pool: Song[],
+  optionCount: OptionCount,
+  answerMode: AnswerMode,
+  rng: () => number = Math.random
+): ChoiceOption[] {
+  if (answerMode === 'typing') return [];
+
+  if (answerMode === 'work') {
+    const answerWork = answer.workTitleZh ?? answer.titleJa;
+    const seenWorks = new Set<string>([answerWork]);
+    const distractorWorks: ChoiceOption[] = [];
+
+    for (const candidate of shuffle(pool, rng)) {
+      if (!candidate.workTitleZh || seenWorks.has(candidate.workTitleZh)) continue;
+      seenWorks.add(candidate.workTitleZh);
+      distractorWorks.push({
+        value: candidate.workTitleZh,
+        label: candidate.workTitleZh,
+        sublabel: candidate.workTitleJa ?? undefined,
+      });
+      if (distractorWorks.length >= optionCount - 1) break;
+    }
+
+    const correctOption: ChoiceOption = {
+      value: answerWork,
+      label: answerWork,
+      sublabel: answer.workTitleJa ?? undefined,
+    };
+    return shuffle([correctOption, ...distractorWorks], rng);
+  }
+
+  const seenIds = new Set<string>([answer.id]);
+  const seenTitles = new Set<string>([answer.titleJa]);
+  const distractors: ChoiceOption[] = [];
+
+  for (const candidate of shuffle(pool, rng)) {
+    if (seenIds.has(candidate.id) || seenTitles.has(candidate.titleJa)) continue;
+    seenIds.add(candidate.id);
+    seenTitles.add(candidate.titleJa);
+    distractors.push({
+      value: candidate.id,
+      label: candidate.titleJa,
+      sublabel: candidate.titleZh
+        ? `${candidate.titleZh} · ${candidate.artistJa}`
+        : candidate.artistJa,
+    });
+    if (distractors.length >= optionCount - 1) break;
+  }
+
+  const correctOption: ChoiceOption = {
+    value: answer.id,
+    label: answer.titleJa,
+    sublabel: answer.titleZh ? `${answer.titleZh} · ${answer.artistJa}` : answer.artistJa,
+  };
+  return shuffle([correctOption, ...distractors], rng);
+}
+
+export function createSingleSession(
+  allSongs: Song[],
+  settings: SingleGameSettings,
+  mode: 'classic' | 'daily',
+  dateKey?: string
+): { ok: true; session: SingleSession } | { ok: false; error: string } {
+  const effectiveDateKey = mode === 'daily' ? dateKey ?? getTaipeiDateKey() : undefined;
+  const rng =
+    mode === 'daily'
+      ? createSeededRng(`daily-session-${effectiveDateKey}`)
+      : Math.random;
+
+  let eligible: Song[];
+  let selectedSongs: Song[];
+
+  if (mode === 'daily') {
+    eligible = allSongs.filter((s) => s.year >= 1990);
+    selectedSongs = pickDailySongs(eligible, effectiveDateKey!, 5);
+  } else {
+    eligible = filterSongsForSettings(allSongs, settings);
+    if (settings.answerMode === 'work') {
+      const distinctWorks = new Set(eligible.map((s) => s.workTitleZh).filter(Boolean));
+      if (distinctWorks.size < Math.min(4, settings.optionCount)) {
+        return {
+          ok: false,
+          error: `目前篩選條件下仅有 ${distinctWorks.size} 部作品，至少需要 4 部作品才能開始「猜動畫／日劇名」。`,
+        };
+      }
+    }
+    const minNeeded = settings.answerMode === 'typing' ? 4 : Math.min(4, settings.optionCount);
+    if (eligible.length < minNeeded) {
+      return {
+        ok: false,
+        error: `目前篩選條件下僅有 ${eligible.length} 首歌，請放寬分類或年代範圍（至少需要 ${minNeeded} 首）。`,
+      };
+    }
+    selectedSongs = shuffle(eligible, rng).slice(0, Math.min(10, eligible.length));
+  }
+
+  const effectiveSettings: SingleGameSettings =
+    mode === 'daily'
+      ? {
+          ...settings,
+          answerMode: settings.answerMode === 'typing' ? 'typing' : 'choice',
+          optionCount: 4,
+          clipDurationSec: 3,
+          timeLimitSec: 0,
+        }
+      : settings;
+
+  const rounds: SingleRound[] = selectedSongs.map((song) => ({
+    song,
+    startOffset: pickStartOffset(effectiveSettings.clipPosition, rng),
+    choices: generateChoices(
+      song,
+      eligible,
+      effectiveSettings.optionCount,
+      effectiveSettings.answerMode,
+      rng
+    ),
+  }));
+
+  return {
+    ok: true,
+    session: {
+      mode,
+      dateKey: effectiveDateKey,
+      settings: effectiveSettings,
+      pool: eligible,
+      rounds,
+      currentIndex: 0,
+      phase: 'playing',
+      score: 0,
+      combo: 0,
+      maxCombo: 0,
+      currentClipDurationSec: effectiveSettings.clipDurationSec,
+      extensionStep: 0,
+      extensionsUsed: 0,
+      eliminatedChoices: [],
+      typingHintText: null,
+      powerUps:
+        mode === 'daily'
+          ? { fifty_fifty: 0, free_extend: 0, swap_song: 0 }
+          : { fifty_fifty: 1, free_extend: 1, swap_song: 1 },
+      records: [],
+      lastAnswerCorrect: null,
+      lastPointsEarned: 0,
+    },
+  };
+}
+
+function nextClipDuration(step: number): number {
+  if (step === 1) return 6;
+  return 12;
+}
+
+export function extendClip(session: SingleSession): SingleSession {
+  if (session.phase !== 'playing' || session.extensionStep >= 2) return session;
+  const nextStep = session.extensionStep + 1;
+  return {
+    ...session,
+    extensionStep: nextStep,
+    extensionsUsed: session.extensionsUsed + 1,
+    currentClipDurationSec: nextClipDuration(nextStep),
+  };
+}
+
+export function usePowerUp(session: SingleSession, type: PowerUpType): SingleSession {
+  if (session.phase !== 'playing' || session.powerUps[type] <= 0) return session;
+  const round = session.rounds[session.currentIndex];
+  if (!round) return session;
+
+  if (type === 'free_extend') {
+    if (session.extensionStep >= 2) return session;
+    const nextStep = session.extensionStep + 1;
+    return {
+      ...session,
+      extensionStep: nextStep,
+      currentClipDurationSec: nextClipDuration(nextStep),
+      powerUps: { ...session.powerUps, free_extend: session.powerUps.free_extend - 1 },
+    };
+  }
+
+  if (type === 'fifty_fifty') {
+    if (session.settings.answerMode === 'typing') {
+      const title = round.song.titleJa;
+      const firstChar = Array.from(title)[0] ?? '';
+      const masked = `${firstChar}${'＿'.repeat(Math.max(1, Array.from(title).length - 1))}`;
+      const zhHint = round.song.titleZh ? ` / 中文：${round.song.titleZh}` : '';
+      return {
+        ...session,
+        typingHintText: `提示：${masked}（共 ${Array.from(title).length} 字 · 歌手：${round.song.artistJa}${zhHint}）`,
+        powerUps: { ...session.powerUps, fifty_fifty: session.powerUps.fifty_fifty - 1 },
+      };
+    }
+
+    const correctValue =
+      session.settings.answerMode === 'work'
+        ? round.song.workTitleZh ?? round.song.titleJa
+        : round.song.id;
+    const wrongChoices = round.choices
+      .filter((c) => c.value !== correctValue && !session.eliminatedChoices.includes(c.value))
+      .map((c) => c.value);
+    const removeCount = Math.max(1, Math.floor(round.choices.length / 2));
+    const toEliminate = wrongChoices.slice(0, removeCount);
+    return {
+      ...session,
+      eliminatedChoices: [...session.eliminatedChoices, ...toEliminate],
+      powerUps: { ...session.powerUps, fifty_fifty: session.powerUps.fifty_fifty - 1 },
+    };
+  }
+
+  if (type === 'swap_song') {
+    const usedIds = new Set(session.rounds.map((r) => r.song.id));
+    const unused = session.pool.filter((s) => !usedIds.has(s.id));
+    if (unused.length === 0) return session;
+    const replacement = unused[Math.floor(Math.random() * unused.length)];
+    const newRound: SingleRound = {
+      song: replacement,
+      startOffset: pickStartOffset(session.settings.clipPosition, Math.random),
+      choices: generateChoices(
+        replacement,
+        session.pool,
+        session.settings.optionCount,
+        session.settings.answerMode
+      ),
+    };
+    const nextRounds = [...session.rounds];
+    nextRounds[session.currentIndex] = newRound;
+    return {
+      ...session,
+      rounds: nextRounds,
+      currentClipDurationSec: session.settings.clipDurationSec,
+      extensionStep: 0,
+      extensionsUsed: 0,
+      eliminatedChoices: [],
+      typingHintText: null,
+      powerUps: { ...session.powerUps, swap_song: session.powerUps.swap_song - 1 },
+    };
+  }
+
+  return session;
+}
+
+export function submitSingleAnswer(
+  session: SingleSession,
+  selectedValue: string | null,
+  elapsedMs: number
+): SingleSession {
+  if (session.phase !== 'playing') return session;
+  const round = session.rounds[session.currentIndex];
+  if (!round) return session;
+
+  const expectedValue =
+    session.settings.answerMode === 'work'
+      ? round.song.workTitleZh ?? round.song.titleJa
+      : round.song.id;
+  const skipped = selectedValue === null;
+  const correct = !skipped && selectedValue === expectedValue;
+
+  const nextCombo = correct ? session.combo + 1 : 0;
+  const pointsEarned = correct
+    ? calculateSingleScore({
+        answerMode: session.settings.answerMode,
+        optionCount: session.settings.optionCount,
+        extensionsUsed: session.extensionsUsed,
+        elapsedMs,
+        combo: nextCombo,
+      })
+    : 0;
+
+  return {
+    ...session,
+    phase: 'reveal',
+    score: session.score + pointsEarned,
+    combo: nextCombo,
+    maxCombo: Math.max(session.maxCombo, nextCombo),
+    lastAnswerCorrect: correct,
+    lastPointsEarned: pointsEarned,
+    records: [
+      ...session.records,
+      {
+        song: round.song,
+        correct,
+        skipped,
+        elapsedMs,
+        pointsEarned,
+      },
+    ],
+  };
+}
+
+export function advanceRound(session: SingleSession): SingleSession {
+  if (session.phase !== 'reveal') return session;
+  const nextIndex = session.currentIndex + 1;
+  if (nextIndex >= session.rounds.length) {
+    return {
+      ...session,
+      phase: 'finished',
+    };
+  }
+  return {
+    ...session,
+    currentIndex: nextIndex,
+    phase: 'playing',
+    currentClipDurationSec: session.settings.clipDurationSec,
+    extensionStep: 0,
+    extensionsUsed: 0,
+    eliminatedChoices: [],
+    typingHintText: null,
+    lastAnswerCorrect: null,
+    lastPointsEarned: 0,
+  };
+}
+
+export function buildDailyShareText(session: SingleSession, dateKey: string): string {
+  const emojiBar = session.records
+    .map((r) => (r.correct ? '🟩' : r.skipped ? '⬛' : '🟥'))
+    .join('');
+  const correctCount = session.records.filter((r) => r.correct).length;
+  return [
+    `🎧 音感日和 · 每日日語挑戰 (${dateKey})`,
+    `${emojiBar} ${correctCount}/${session.rounds.length} · ${session.score} 分`,
+    `來挑戰同一組日語金曲吧！`,
+  ].join('\n');
+}
