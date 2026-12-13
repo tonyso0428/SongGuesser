@@ -1,0 +1,98 @@
+import type { WorkType } from '../../shared/types';
+
+export interface WorkSongSeed {
+  searchTerm: string;
+  titleJa: string;
+  titleZh: string | null;
+  aliases: string[];
+  artistJa: string;
+  workTitleZh: string;
+  workTitleJa: string;
+  workType: Exclude<WorkType, null>;
+}
+
+export const WORK_SONG_SEEDS: WorkSongSeed[] = [
+  // Anime OP / ED (1990+)
+  { searchTerm: '高橋洋子 残酷な天使のテーゼ', titleJa: '残酷な天使のテーゼ', titleZh: '殘酷天使的行動綱領', aliases: ['EVA', '福音戰士'], artistJa: '高橋洋子', workTitleZh: '新世紀福音戰士', workTitleJa: '新世紀エヴァンゲリオン', workType: 'anime' },
+  { searchTerm: 'LiSA 紅蓮華', titleJa: '紅蓮華', titleZh: '紅蓮華', aliases: ['鬼滅OP'], artistJa: 'LiSA', workTitleZh: '鬼滅之刃', workTitleJa: '鬼滅の刃', workType: 'anime' },
+  { searchTerm: 'LiSA 炎', titleJa: '炎', titleZh: '炎', aliases: ['無限列車'], artistJa: 'LiSA', workTitleZh: '鬼滅之刃 無限列車篇', workTitleJa: '劇場版 鬼滅の刃 無限列車編', workType: 'movie' },
+  { searchTerm: 'Aimer 残響散歌', titleJa: '残響散歌', titleZh: '殘響散歌', aliases: ['遊郭篇'], artistJa: 'Aimer', workTitleZh: '鬼滅之刃', workTitleJa: '鬼滅の刃', workType: 'anime' },
+  { searchTerm: 'YOASOBI アイドル', titleJa: 'アイドル', titleZh: 'IDOL 偶像', aliases: ['Idol', '我推'], artistJa: 'YOASOBI', workTitleZh: '我推的孩子', workTitleJa: '【推しの子】', workType: 'anime' },
+  { searchTerm: 'YOASOBI 勇者', titleJa: '勇者', titleZh: '勇者', aliases: ['芙莉蓮OP1'], artistJa: 'YOASOBI', workTitleZh: '葬送的芙莉蓮', workTitleJa: '葬送のフリーレン', workType: 'anime' },
+  { searchTerm: 'ヨルシカ 晴る', titleJa: '晴る', titleZh: '放晴', aliases: ['晴朗', '芙莉蓮OP2'], artistJa: 'ヨルシカ', workTitleZh: '葬送的芙莉蓮', workTitleJa: '葬送のフリーレン', workType: 'anime' },
+  { searchTerm: 'milet Anytime Anywhere', titleJa: 'Anytime Anywhere', titleZh: 'Anytime Anywhere', aliases: ['芙莉蓮ED'], artistJa: 'milet', workTitleZh: '葬送的芙莉蓮', workTitleJa: '葬送のフリーレン', workType: 'anime' },
+  { searchTerm: 'Eve 廻廻奇譚', titleJa: '廻廻奇譚', titleZh: '迴迴奇譚', aliases: ['咒術OP1'], artistJa: 'Eve', workTitleZh: '咒術迴戰', workTitleJa: '呪術廻戦', workType: 'anime' },
+  { searchTerm: 'キタニタツヤ 青のすみか', titleJa: '青のすみか', titleZh: '青之居所', aliases: ['懷玉玉折'], artistJa: 'キタニタツヤ', workTitleZh: '咒術迴戰', workTitleJa: '呪術廻戦', workType: 'anime' },
+  { searchTerm: 'King Gnu SPECIALZ', titleJa: 'SPECIALZ', titleZh: 'SPECIALZ', aliases: ['澀谷事變'], artistJa: 'King Gnu', workTitleZh: '咒術迴戰', workTitleJa: '呪術廻戦', workType: 'anime' },
+  { searchTerm: 'King Gnu 一途', titleJa: '一途', titleZh: '一途', aliases: ['咒術0'], artistJa: 'King Gnu', workTitleZh: '劇場版 咒術迴戰 0', workTitleJa: '劇場版 呪術廻戦 0', workType: 'movie' },
+  { searchTerm: '米津玄師 KICK BACK', titleJa: 'KICK BACK', titleZh: 'KICK BACK', aliases: ['鏈鋸人OP'], artistJa: '米津玄師', workTitleZh: '鏈鋸人', workTitleJa: 'チェンソーマン', workType: 'anime' },
+  { searchTerm: 'Creepy Nuts Bling-Bang-Bang-Born', titleJa: 'Bling-Bang-Bang-Born', titleZh: 'Bling-Bang-Bang-Born', aliases: ['BBBB', '物理魔法使'], artistJa: 'Creepy Nuts', workTitleZh: '肌肉魔法使-MASHLE-', workTitleJa: 'マッシュル-MASHLE-', workType: 'anime' },
+  { searchTerm: 'Creepy Nuts オトノケ', titleJa: 'オトノケ', titleZh: 'Otonoke', aliases: ['膽大黨OP'], artistJa: 'Creepy Nuts', workTitleZh: '膽大黨', workTitleJa: 'ダンダダン', workType: 'anime' },
+  { searchTerm: 'Official髭男dism ミックスナッツ', titleJa: 'ミックスナッツ', titleZh: '綜合堅果 Mixed Nuts', aliases: ['間諜OP1'], artistJa: 'Official髭男dism', workTitleZh: '間諜家家酒', workTitleJa: 'SPY×FAMILY', workType: 'anime' },
+  { searchTerm: '星野源 喜劇', titleJa: '喜劇', titleZh: '喜劇', aliases: ['間諜ED1'], artistJa: '星野源', workTitleZh: '間諜家家酒', workTitleJa: 'SPY×FAMILY', workType: 'anime' },
+  { searchTerm: 'Ado 新時代', titleJa: '新時代', titleZh: '新時代', aliases: ['紅髮歌姬'], artistJa: 'Ado', workTitleZh: '航海王劇場版：紅髮歌姬', workTitleJa: 'ONE PIECE FILM RED', workType: 'movie' },
+  { searchTerm: 'きただにひろし ウィーアー', titleJa: 'ウィーアー!', titleZh: 'We Are!', aliases: ['海賊王OP1'], artistJa: 'きただにひろし', workTitleZh: '航海王', workTitleJa: 'ONE PIECE', workType: 'anime' },
+  { searchTerm: 'Linked Horizon 紅蓮の弓矢', titleJa: '紅蓮の弓矢', titleZh: '紅蓮的弓矢', aliases: ['巨人OP1'], artistJa: 'Linked Horizon', workTitleZh: '進擊的巨人', workTitleJa: '進撃の巨人', workType: 'anime' },
+  { searchTerm: 'SiM The Rumbling', titleJa: 'The Rumbling', titleZh: '地鳴', aliases: ['巨人OP'], artistJa: 'SiM', workTitleZh: '進擊的巨人', workTitleJa: '進撃の巨人', workType: 'anime' },
+  { searchTerm: 'RADWIMPS 前前前世', titleJa: '前前前世', titleZh: '前前前世', aliases: ['君の名は'], artistJa: 'RADWIMPS', workTitleZh: '你的名字。', workTitleJa: '君の名は。', workType: 'movie' },
+  { searchTerm: 'RADWIMPS すずめ', titleJa: 'すずめ', titleZh: '鈴芽', aliases: ['鈴芽之旅'], artistJa: 'RADWIMPS', workTitleZh: '鈴芽之旅', workTitleJa: 'すずめの戸締まり', workType: 'movie' },
+  { searchTerm: 'DAOKO 米津玄師 打上花火', titleJa: '打上花火', titleZh: '打上花火', aliases: ['煙花'], artistJa: 'DAOKO × 米津玄師', workTitleZh: '煙花', workTitleJa: '打ち上げ花火、下から見るか? 横から見るか?', workType: 'movie' },
+  { searchTerm: 'WANDS 世界が終るまでは', titleJa: '世界が終るまでは…', titleZh: '直到世界盡頭', aliases: ['灌籃高手ED2'], artistJa: 'WANDS', workTitleZh: '灌籃高手', workTitleJa: 'スラムダンク', workType: 'anime' },
+  { searchTerm: 'BAAD 君が好きだと叫びたい', titleJa: '君が好きだと叫びたい', titleZh: '好想大聲說喜歡你', aliases: ['灌籃高手OP1'], artistJa: 'BAAD', workTitleZh: '灌籃高手', workTitleJa: 'スラムダンク', workType: 'anime' },
+  { searchTerm: '10-FEET 第ゼロ感', titleJa: '第ゼロ感', titleZh: '第零感', aliases: ['灌籃高手電影'], artistJa: '10-FEET', workTitleZh: '灌籃高手 THE FIRST SLAM DUNK', workTitleJa: 'THE FIRST SLAM DUNK', workType: 'movie' },
+  { searchTerm: '和田光司 Butter-Fly', titleJa: 'Butter-Fly', titleZh: 'Butter-Fly', aliases: ['數碼寶貝OP'], artistJa: '和田光司', workTitleZh: '數碼寶貝大冒險', workTitleJa: 'デジモンアドベンチャー', workType: 'anime' },
+  { searchTerm: 'fripSide only my railgun', titleJa: 'only my railgun', titleZh: 'only my railgun', aliases: ['超電磁砲OP1', '砲姐'], artistJa: 'fripSide', workTitleZh: '科學超電磁砲', workTitleJa: 'とある科学の超電磁砲', workType: 'anime' },
+  { searchTerm: 'supercell 君の知らない物語', titleJa: '君の知らない物語', titleZh: '你不知道的故事', aliases: ['化物語ED'], artistJa: 'supercell', workTitleZh: '化物語', workTitleJa: '化物語', workType: 'anime' },
+  { searchTerm: 'ClariS コネクト', titleJa: 'コネクト', titleZh: 'Connect', aliases: ['小圓OP'], artistJa: 'ClariS', workTitleZh: '魔法少女小圓', workTitleJa: '魔法少女まどか☆マギカ', workType: 'anime' },
+  { searchTerm: 'LiSA Crossing Field', titleJa: 'crossing field', titleZh: 'crossing field', aliases: ['刀劍OP1'], artistJa: 'LiSA', workTitleZh: '刀劍神域', workTitleJa: 'ソードアート・オンライン', workType: 'anime' },
+  { searchTerm: 'TK from 凛として時雨 unravel', titleJa: 'unravel', titleZh: 'unravel', aliases: ['東京喰種OP'], artistJa: 'TK from 凛として時雨', workTitleZh: '東京喰種', workTitleJa: '東京喰種トーキョーグール', workType: 'anime' },
+  { searchTerm: 'YUI again', titleJa: 'again', titleZh: 'again', aliases: ['鋼鍊OP1'], artistJa: 'YUI', workTitleZh: '鋼之鍊金術師 BROTHERHOOD', workTitleJa: '鋼の錬金術師 FULLMETAL ALCHEMIST', workType: 'anime' },
+  { searchTerm: '緑黄色社会 花になって', titleJa: '花になって', titleZh: '成為花朵', aliases: ['藥師少女OP'], artistJa: '緑黄色社会', workTitleZh: '藥師少女的獨語', workTitleJa: '薬屋のひとりごと', workType: 'anime' },
+  { searchTerm: '結束バンド 青春コンプレックス', titleJa: '青春コンプレックス', titleZh: '青春情結', aliases: ['孤獨搖滾OP'], artistJa: '結束バンド', workTitleZh: '孤獨搖滾！', workTitleJa: 'ぼっち・ざ・ろっく!', workType: 'anime' },
+  { searchTerm: 'SPYAIR イマジネーション', titleJa: 'イマジネーション', titleZh: 'Imagination', aliases: ['排球少年OP1'], artistJa: 'SPYAIR', workTitleZh: '排球少年！！', workTitleJa: 'ハイキュー!!', workType: 'anime' },
+  { searchTerm: 'BURNOUT SYNDROMES FLY HIGH', titleJa: 'FLY HIGH!!', titleZh: 'FLY HIGH!!', aliases: ['排球少年OP'], artistJa: 'BURNOUT SYNDROMES', workTitleZh: '排球少年！！', workTitleJa: 'ハイキュー!!', workType: 'anime' },
+  { searchTerm: '米津玄師 ピースサイン', titleJa: 'ピースサイン', titleZh: 'Peace Sign', aliases: ['我英OP2'], artistJa: '米津玄師', workTitleZh: '我的英雄學院', workTitleJa: '僕のヒーローアカデミア', workType: 'anime' },
+  { searchTerm: 'Mrs. GREEN APPLE インフェルノ', titleJa: 'インフェルノ', titleZh: 'Inferno 地獄火', aliases: ['炎炎消防隊OP'], artistJa: 'Mrs. GREEN APPLE', workTitleZh: '炎炎消防隊', workTitleJa: '炎炎ノ消防隊', workType: 'anime' },
+  { searchTerm: 'YOASOBI 祝福', titleJa: '祝福', titleZh: '祝福', aliases: ['水星的魔女OP'], artistJa: 'YOASOBI', workTitleZh: '機動戰士鋼彈 水星的魔女', workTitleJa: '機動戦士ガンダム 水星の魔女', workType: 'anime' },
+  { searchTerm: '倉木麻衣 Secret of my heart', titleJa: 'Secret of my heart', titleZh: 'Secret of my heart', aliases: ['柯南ED'], artistJa: '倉木麻衣', workTitleZh: '名偵探柯南', workTitleJa: '名探偵コナン', workType: 'anime' },
+  { searchTerm: '小松未歩 謎', titleJa: '謎', titleZh: '謎', aliases: ['柯南OP3'], artistJa: '小松未歩', workTitleZh: '名偵探柯南', workTitleJa: '名探偵コナン', workType: 'anime' },
+  { searchTerm: 'いきものがかり ブルーバード', titleJa: 'ブルーバード', titleZh: '青鳥 Blue Bird', aliases: ['火影OP3'], artistJa: 'いきものがかり', workTitleZh: '火影忍者疾風傳', workTitleJa: 'NARUTO -ナルト- 疾風伝', workType: 'anime' },
+  { searchTerm: 'KANA-BOON シルエット', titleJa: 'シルエット', titleZh: '剪影 Silhouette', aliases: ['火影OP16'], artistJa: 'KANA-BOON', workTitleZh: '火影忍者疾風傳', workTitleJa: 'NARUTO -ナルト- 疾風伝', workType: 'anime' },
+  { searchTerm: 'FLOW GO!!!', titleJa: 'GO!!!', titleZh: 'GO!!!', aliases: ['火影OP4'], artistJa: 'FLOW', workTitleZh: '火影忍者', workTitleJa: 'NARUTO -ナルト-', workType: 'anime' },
+  { searchTerm: 'DOES 曇天', titleJa: '曇天', titleZh: '曇天', aliases: ['銀魂OP5'], artistJa: 'DOES', workTitleZh: '銀魂', workTitleJa: '銀魂', workType: 'anime' },
+  { searchTerm: 'SPYAIR サムライハート', titleJa: 'サムライハート (Some Like It Hot!!)', titleZh: '武士之心', aliases: ['銀魂ED17'], artistJa: 'SPYAIR', workTitleZh: '銀魂', workTitleJa: '銀魂', workType: 'anime' },
+  { searchTerm: '宇多田ヒカル One Last Kiss', titleJa: 'One Last Kiss', titleZh: 'One Last Kiss', aliases: ['新福音戰士劇場版'], artistJa: '宇多田ヒカル', workTitleZh: '新·福音戰士劇場版', workTitleJa: 'シン・エヴァンゲリオン劇場版', workType: 'movie' },
+  { searchTerm: '米津玄師 地球儀', titleJa: '地球儀', titleZh: '地球儀', aliases: ['蒼鷺與少年'], artistJa: '米津玄師', workTitleZh: '蒼鷺與少年', workTitleJa: '君たちはどう生きるか', workType: 'movie' },
+  { searchTerm: '木村弓 いつも何度でも', titleJa: 'いつも何度でも', titleZh: '永遠同在', aliases: ['神隱少女ED'], artistJa: '木村弓', workTitleZh: '神隱少女', workTitleJa: '千と千尋の神隠し', workType: 'movie' },
+  { searchTerm: 'Official髭男dism Cry Baby', titleJa: 'Cry Baby', titleZh: 'Cry Baby', aliases: ['東京復仇者OP'], artistJa: 'Official髭男dism', workTitleZh: '東京復仇者', workTitleJa: '東京リベンジャーズ', workType: 'anime' },
+  { searchTerm: 'UNISON SQUARE GARDEN シュガーソングとビターステップ', titleJa: 'シュガーソングとビターステップ', titleZh: 'Sugar Song and Bitter Step', aliases: ['血界戰線ED'], artistJa: 'UNISON SQUARE GARDEN', workTitleZh: '血界戰線', workTitleJa: '血界戦線', workType: 'anime' },
+  { searchTerm: 'μ\'s Snow halation', titleJa: 'Snow halation', titleZh: 'Snow halation', aliases: ['LoveLive'], artistJa: "μ's", workTitleZh: 'Love Live!', workTitleJa: 'ラブライブ!', workType: 'anime' },
+  { searchTerm: '涼宮ハルヒ God knows', titleJa: 'God knows...', titleZh: 'God knows...', aliases: ['涼宮春日'], artistJa: '涼宮ハルヒ (CV.平野綾)', workTitleZh: '涼宮春日的憂鬱', workTitleJa: '涼宮ハルヒの憂鬱', workType: 'anime' },
+  { searchTerm: 'ZONE secret base 君がくれたもの', titleJa: 'secret base ～君がくれたもの～', titleZh: 'secret base 你給我的東西', aliases: ['未聞花名ED'], artistJa: 'ZONE', workTitleZh: '我們仍未知道那天所看見的花名。', workTitleJa: 'あの日見た花の名前を僕達はまだ知らない。', workType: 'anime' },
+  { searchTerm: 'Goose house 光るなら', titleJa: '光るなら', titleZh: '若能綻放光芒', aliases: ['四月是你的謊言OP'], artistJa: 'Goose house', workTitleZh: '四月是你的謊言', workTitleJa: '四月は君の嘘', workType: 'anime' },
+  { searchTerm: 'Mrs. GREEN APPLE ライラック', titleJa: 'ライラック', titleZh: '紫丁香 Lilac', aliases: ['忘卻Battery'], artistJa: 'Mrs. GREEN APPLE', workTitleZh: '失憶投捕', workTitleJa: '忘却バッテリー', workType: 'anime' },
+
+  // J-Drama & Movie OST (1990+)
+  { searchTerm: '米津玄師 Lemon', titleJa: 'Lemon', titleZh: 'Lemon', aliases: ['非自然死亡', '法醫女王'], artistJa: '米津玄師', workTitleZh: '法醫女王 Unnatural', workTitleJa: 'アンナチュラル', workType: 'drama' },
+  { searchTerm: '宇多田ヒカル First Love', titleJa: 'First Love', titleZh: 'First Love 初戀', aliases: ['魔女的條件', '初戀'], artistJa: '宇多田ヒカル', workTitleZh: 'First Love 初戀', workTitleJa: 'First Love 初恋', workType: 'drama' },
+  { searchTerm: '星野源 恋', titleJa: '恋', titleZh: '戀', aliases: ['月薪嬌妻'], artistJa: '星野源', workTitleZh: '月薪嬌妻（逃避雖可恥但有用）', workTitleJa: '逃げるは恥だが役に立つ', workType: 'drama' },
+  { searchTerm: 'Official髭男dism Subtitle', titleJa: 'Subtitle', titleZh: 'Subtitle', aliases: ['silent主題曲'], artistJa: 'Official髭男dism', workTitleZh: 'silent 靜雪', workTitleJa: 'silent', workType: 'drama' },
+  { searchTerm: 'Official髭男dism Pretender', titleJa: 'Pretender', titleZh: 'Pretender', aliases: ['信用詐欺師'], artistJa: 'Official髭男dism', workTitleZh: '信用詐欺師JP', workTitleJa: 'コンフィデンスマンJP', workType: 'movie' },
+  { searchTerm: 'Official髭男dism I LOVE...', titleJa: 'I LOVE...', titleZh: 'I LOVE...', aliases: ['戀愛可以持續到天長地久'], artistJa: 'Official髭男dism', workTitleZh: '戀愛可以持續到天長地久', workTitleJa: '恋はつづくよどこまでも', workType: 'drama' },
+  { searchTerm: '小田和正 ラブ・ストーリーは突然に', titleJa: 'ラブ・ストーリーは突然に', titleZh: '愛情故事突然發生', aliases: ['東京愛情故事'], artistJa: '小田和正', workTitleZh: '東京愛情故事', workTitleJa: '東京ラブストーリー', workType: 'drama' },
+  { searchTerm: '久保田利伸 LA・LA・LA LOVE SONG', titleJa: 'LA・LA・LA LOVE SONG', titleZh: 'LA・LA・LA LOVE SONG', aliases: ['長假'], artistJa: '久保田利伸 with NAOMI CAMPBELL', workTitleZh: '長假', workTitleJa: 'ロングバケーション', workType: 'drama' },
+  { searchTerm: 'Mr.Children HANABI', titleJa: 'HANABI', titleZh: 'HANABI', aliases: ['空中急診英雄'], artistJa: 'Mr.Children', workTitleZh: '空中急診英雄 Code Blue', workTitleJa: 'コード・ブルー', workType: 'drama' },
+  { searchTerm: '嵐 Love so sweet', titleJa: 'Love so sweet', titleZh: 'Love so sweet', aliases: ['流星花園'], artistJa: '嵐', workTitleZh: '花樣男子（流星花園）', workTitleJa: '花より男子', workType: 'drama' },
+  { searchTerm: '桑田佳祐 明日晴れるかな', titleJa: '明日晴れるかな', titleZh: '明天會放晴嗎', aliases: ['求婚大作戰'], artistJa: '桑田佳祐', workTitleZh: '求婚大作戰', workTitleJa: 'プロポーズ大作戦', workType: 'drama' },
+  { searchTerm: 'MISIA Everything', titleJa: 'Everything', titleZh: 'Everything', aliases: ['大和拜金女'], artistJa: 'MISIA', workTitleZh: '大和拜金女', workTitleJa: 'やまとなでしこ', workType: 'drama' },
+  { searchTerm: '宇多田ヒカル Prisoner Of Love', titleJa: 'Prisoner Of Love', titleZh: 'Prisoner Of Love', aliases: ['Last Friends'], artistJa: '宇多田ヒカル', workTitleZh: 'Last Friends 最後的朋友', workTitleJa: 'ラスト・フレンズ', workType: 'drama' },
+  { searchTerm: '米津玄師 感電', titleJa: '感電', titleZh: '感電', aliases: ['MIU404'], artistJa: '米津玄師', workTitleZh: 'MIU404', workTitleJa: 'MIU404', workType: 'drama' },
+  { searchTerm: 'King Gnu 白日', titleJa: '白日', titleZh: '白日', aliases: ['冤罪律師'], artistJa: 'King Gnu', workTitleZh: 'Innocence 冤罪律師', workTitleJa: 'イノセンス 冤罪弁護士', workType: 'drama' },
+  { searchTerm: 'back number クリスマスソング', titleJa: 'クリスマスソング', titleZh: 'Christmas Song', aliases: ['朝5晚9'], artistJa: 'back number', workTitleZh: '朝5晚9～俊俏和尚愛上我～', workTitleJa: '5→9〜私に恋したお坊さん〜', workType: 'drama' },
+  { searchTerm: '中島美嘉 雪の華', titleJa: '雪の華', titleZh: '雪花', aliases: ['對不起我愛你'], artistJa: '中島美嘉', workTitleZh: '雪之華', workTitleJa: '雪の華', workType: 'movie' },
+  { searchTerm: '平井堅 瞳をとじて', titleJa: '瞳をとじて', titleZh: '輕閉雙眼', aliases: ['在世界中心呼喊愛情'], artistJa: '平井堅', workTitleZh: '在世界中心呼喊愛情', workTitleJa: '世界の中心で、愛をさけぶ', workType: 'movie' },
+  { searchTerm: '福山雅治 家族になろうよ', titleJa: '家族になろうよ', titleZh: '成為一家人吧', aliases: ['家族'], artistJa: '福山雅治', workTitleZh: '結婚雜誌 CM / 經典日劇金曲', workTitleJa: 'ゼクシィ', workType: 'drama' },
+  { searchTerm: 'Omoinotake 幾億光年', titleJa: '幾億光年', titleZh: '幾億光年', aliases: ['Eye Love You'], artistJa: 'Omoinotake', workTitleZh: 'Eye Love You', workTitleJa: 'Eye Love You', workType: 'drama' },
+  { searchTerm: 'スピッツ チェリー', titleJa: 'チェリー', titleZh: 'Cherry 櫻桃', aliases: ['櫻桃'], artistJa: 'スピッツ', workTitleZh: '白線流', workTitleJa: '白線流し', workType: 'drama' },
+  { searchTerm: 'DREAMS COME TRUE LOVE LOVE LOVE', titleJa: 'LOVE LOVE LOVE', titleZh: 'LOVE LOVE LOVE', aliases: ['跟我說愛我'], artistJa: 'DREAMS COME TRUE', workTitleZh: '跟我說愛我', workTitleJa: '愛していると言ってくれ', workType: 'drama' },
+];
