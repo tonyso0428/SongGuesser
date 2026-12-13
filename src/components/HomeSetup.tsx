@@ -46,10 +46,17 @@ export function HomeSetup({
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [showHowTo, setShowHowTo] = useState(false);
 
-  const eligibleCount = useMemo(
-    () => filterSongsForSettings(songs, settings).length,
+  const eligibleSongs = useMemo(
+    () => filterSongsForSettings(songs, settings),
     [songs, settings]
   );
+  const eligibleCount = eligibleSongs.length;
+  const distinctWorkCount = useMemo(
+    () => new Set(eligibleSongs.map((s) => s.workTitleZh).filter(Boolean)).size,
+    [eligibleSongs]
+  );
+  const canStartClassic =
+    settings.answerMode === 'work' ? distinctWorkCount >= 4 : eligibleCount >= 4;
 
   const filteredArtists = useMemo(() => {
     const q = artistQuery.trim().toLowerCase();
@@ -244,8 +251,9 @@ export function HomeSetup({
             <>
               <div className="section-head-row">
                 <h2 className="section-label">2. 出題範圍</h2>
-                <span className={`pool-badge ${eligibleCount < 4 ? 'warn' : ''}`}>
+                <span className={`pool-badge ${!canStartClassic ? 'warn' : ''}`}>
                   符合條件：{eligibleCount} 首
+                  {settings.answerMode === 'work' ? `（${distinctWorkCount} 部作品）` : ''}
                 </span>
               </div>
 
@@ -423,7 +431,7 @@ export function HomeSetup({
               <button
                 type="button"
                 className="btn-primary full-width start-btn"
-                disabled={eligibleCount < 4}
+                disabled={!canStartClassic}
                 onClick={onStartClassic}
               >
                 ▶ 開始經典十題

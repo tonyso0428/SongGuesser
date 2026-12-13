@@ -162,7 +162,7 @@ export function createSingleSession(
       if (distinctWorks.size < Math.min(4, settings.optionCount)) {
         return {
           ok: false,
-          error: `目前篩選條件下仅有 ${distinctWorks.size} 部作品，至少需要 4 部作品才能開始「猜動畫／日劇名」。`,
+          error: `目前篩選條件下僅有 ${distinctWorks.size} 部作品，至少需要 4 部作品才能開始「猜動畫／日劇名」。`,
         };
       }
     }

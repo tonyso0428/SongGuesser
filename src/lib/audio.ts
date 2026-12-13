@@ -25,6 +25,7 @@ export class AudioController {
   private progressTimer: ReturnType<typeof setInterval> | null = null;
   private refreshedUrls = new Map<number, string>();
   private muted = false;
+  private playToken = 0;
 
   constructor(deps: AudioControllerDeps = {}) {
     this.createAudio = deps.createAudio ?? (() => new Audio());
@@ -75,6 +76,7 @@ export class AudioController {
   }
 
   stop() {
+    this.playToken += 1;
     if (this.stopTimer) {
       clearTimeout(this.stopTimer);
       this.stopTimer = null;
@@ -114,6 +116,7 @@ export class AudioController {
 
   async playClip(options: PlayClipOptions): Promise<void> {
     this.stop();
+    const token = ++this.playToken;
     const el = this.getAudio();
     el.muted = this.muted;
 
@@ -121,26 +124,40 @@ export class AudioController {
 
     try {
       await this.tryStart(el, initialUrl, options.startOffset);
+      if (token !== this.playToken) {
+        el.pause();
+        return;
+      }
     } catch {
+      if (token !== this.playToken) return;
       // Attempt one-time preview refresh via Worker proxy
       try {
         const res = await this.fetchFn(`/api/preview/${options.itunesTrackId}`);
+        if (token !== this.playToken) return;
         if (!res.ok) {
           options.onError?.('音訊載入失敗，請檢查網路或點擊「測試聲音」');
           return;
         }
         const data = (await res.json()) as { previewUrl?: string };
+        if (token !== this.playToken) return;
         if (!data.previewUrl) {
           options.onError?.('無法取得試聽音訊');
           return;
         }
         this.refreshedUrls.set(options.itunesTrackId, data.previewUrl);
         await this.tryStart(el, data.previewUrl, options.startOffset);
+        if (token !== this.playToken) {
+          el.pause();
+          return;
+        }
       } catch {
+        if (token !== this.playToken) return;
         options.onError?.('音訊播放被瀏覽器阻擋或連線失敗，請點擊唱片重試');
         return;
       }
     }
+
+    if (token !== this.playToken) return;
 
     const startTime = Date.now();
     const totalMs = Math.max(500, Math.round(options.durationSec * 1000));

@@ -38,6 +38,13 @@ export function MultiplayerGameView({
   const me = room.players.find((p) => p.id === playerId);
   const round = room.currentRound;
 
+  // Ensure audio stops cleanly if user leaves multiplayer view
+  useEffect(() => {
+    return () => {
+      sharedAudioController.stop();
+    };
+  }, []);
+
   // Preload audio during LOADING, play synchronized on PLAYING
   useEffect(() => {
     if (room.phase === 'LOADING' && round) {
@@ -168,6 +175,7 @@ export function MultiplayerGameView({
                         startOffset: 6,
                         durationSec: 12,
                         onEnded: () => setReplaySongId(null),
+                        onError: () => setReplaySongId(null),
                       });
                     }
                   }}
@@ -238,6 +246,10 @@ export function MultiplayerGameView({
                   durationSec: 6,
                   onProgress: setProgress,
                   onEnded: () => setPlaying(false),
+                  onError: (msg) => {
+                    setPlaying(false);
+                    setAudioError(msg);
+                  },
                 });
               }}
             />

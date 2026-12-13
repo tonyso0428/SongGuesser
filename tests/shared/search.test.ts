@@ -93,4 +93,17 @@ describe('shared/search', () => {
     const results = searchSongs(index, 'tesuto');
     expect(results.length).toBe(8);
   });
+
+  it('matches Romaji queries for kanji-titled classics in real songs.json', async () => {
+    const fs = await import('node:fs/promises');
+    const path = await import('node:path');
+    const raw = await fs.readFile(path.resolve(process.cwd(), 'public/data/songs.json'), 'utf-8');
+    const realSongs = JSON.parse(raw) as Song[];
+    const realIndex = buildSearchIndex(realSongs);
+
+    expect(searchSongs(realIndex, 'zankoku').some((s) => s.titleJa.includes('残酷な天使'))).toBe(true);
+    expect(searchSongs(realIndex, 'gurenge').some((s) => s.titleJa.includes('紅蓮華'))).toBe(true);
+    expect(searchSongs(realIndex, 'yoru ni kakeru').some((s) => s.titleJa.includes('夜に駆ける'))).toBe(true);
+    expect(searchSongs(realIndex, 'senbonzakura').some((s) => s.titleJa.includes('千本桜'))).toBe(true);
+  });
 });

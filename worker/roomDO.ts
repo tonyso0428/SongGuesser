@@ -79,9 +79,12 @@ export class RoomDO {
       const playerId = this.sockets.get(server);
       this.sockets.delete(server);
       if (playerId) {
-        engine.disconnectPlayer(playerId, Date.now());
-        void this.syncAlarm();
-        this.broadcastState();
+        const stillConnectedOnNewSocket = Array.from(this.sockets.values()).includes(playerId);
+        if (!stillConnectedOnNewSocket) {
+          engine.disconnectPlayer(playerId, Date.now());
+          void this.syncAlarm();
+          this.broadcastState();
+        }
       }
     };
 
@@ -114,6 +117,16 @@ export class RoomDO {
         this.send(ws, { type: 'error', message: result.error });
         ws.close(1008, result.error);
         return;
+      }
+      for (const [oldWs, existingPlayerId] of this.sockets.entries()) {
+        if (existingPlayerId === msg.playerId && oldWs !== ws) {
+          this.sockets.delete(oldWs);
+          try {
+            oldWs.close(1000, 'Reconnected in another tab');
+          } catch {
+            // ignore close error
+          }
+        }
       }
       this.sockets.set(ws, msg.playerId);
       this.broadcastState();

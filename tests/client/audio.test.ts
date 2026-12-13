@@ -93,4 +93,48 @@ describe('src/lib/audio', () => {
     expect(onEnded).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
+
+  it('cancels stale in-flight playClip when stop() is called during preview refresh', async () => {
+    let resolveFetch!: (res: Response) => void;
+    let markFetchCalled!: () => void;
+    const fetchCalled = new Promise<void>((r) => {
+      markFetchCalled = r;
+    });
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+          markFetchCalled();
+        })
+    );
+    const fakeEl = new FakeAudioElement();
+    const controller = new AudioController({
+      createAudio: () => fakeEl as unknown as HTMLAudioElement,
+      fetchFn: fetchMock,
+    });
+
+    const onEnded = vi.fn();
+    const playPromise = controller.playClip({
+      previewUrl: 'https://audio-ssl.itunes.apple.com/stale.m4a',
+      itunesTrackId: 777,
+      startOffset: 2,
+      durationSec: 3,
+      onEnded,
+    });
+
+    // Wait until preview refresh fetch is in flight, then stop
+    await fetchCalled;
+    controller.stop();
+
+    resolveFetch(
+      new Response(
+        JSON.stringify({ previewUrl: 'https://audio-ssl.itunes.apple.com/fresh.m4a' }),
+        { status: 200 }
+      )
+    );
+    await playPromise;
+
+    expect(fakeEl.paused).toBe(true);
+    expect(onEnded).not.toHaveBeenCalled();
+  });
 });
