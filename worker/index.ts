@@ -1,3 +1,5 @@
+import { handlePreviewLookup } from './preview';
+
 export interface Env {
   ASSETS: Fetcher;
   ROOMS: DurableObjectNamespace;
@@ -16,6 +18,10 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/api/health') {
       return Response.json({ ok: true, service: 'jp-song-guesser' });
+    }
+    const previewMatch = url.pathname.match(/^\/api\/preview\/([^/]+)$/);
+    if (previewMatch && request.method === 'GET') {
+      return handlePreviewLookup(previewMatch[1], request);
     }
     if (env.ASSETS) {
       return env.ASSETS.fetch(request);
