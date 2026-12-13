@@ -3,4 +3,5 @@ dist/
 .wrangler/
 .dev.vars
 .superpowers/
+scripts/.cache/
 *.log
