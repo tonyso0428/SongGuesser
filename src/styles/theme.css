@@ -1,0 +1,118 @@
+:root {
+  --bg: #111015;
+  --bg-radial-1: rgba(232, 74, 95, 0.14);
+  --bg-radial-2: rgba(242, 193, 78, 0.08);
+  --surface: #1c1a24;
+  --surface-elevated: #252230;
+  --surface-hover: #2e2a3b;
+  --border: rgba(244, 239, 230, 0.1);
+  --border-strong: rgba(244, 239, 230, 0.22);
+  --text: #f4efe6;
+  --text-muted: #9e9589;
+  --accent: #e84a5f;
+  --accent-hover: #ff5c72;
+  --gold: #f2c14e;
+  --success: #3ecf8e;
+  --danger: #ef4444;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --font-serif: 'Noto Serif TC', serif;
+  --font-sans: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle at 12% 10%, var(--bg-radial-1), transparent 45%),
+    radial-gradient(circle at 88% 85%, var(--bg-radial-2), transparent 48%);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+input {
+  font-family: inherit;
+  color: inherit;
+}
+
+.app-shell {
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 20px 18px 48px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+}
+
+.serif-title {
+  font-family: var(--font-serif);
+  letter-spacing: 0.03em;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  padding: 13px 22px;
+  border-radius: var(--radius-sm);
+  font-size: 1rem;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-weight: 600;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--gold);
+}
+
+@keyframes vinyl-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vinyl-spinning {
+  animation: vinyl-spin 5s linear infinite;
+}
