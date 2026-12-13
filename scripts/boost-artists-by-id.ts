@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { toRomaji } from 'wanakana';
 import type { Song, SongCategory } from '../shared/types';
+import { normalizeQuery } from '../shared/search';
 import {
   cleanTrackTitle,
   isExcludedVersion,
@@ -9,26 +10,7 @@ import {
   parseReleaseYear,
   validateCatalog,
 } from './catalog-utils';
-import { ARTIST_SEEDS } from './seeds/artists';
-
-const TARGET_ARTISTS = [
-  'ずっと真夜中でいいのに。',
-  'ヨルシカ',
-  'LiSA',
-  'Eve',
-  'MyGO!!!!!',
-  '美波',
-  'Uru',
-  'KANA-BOON',
-  'なとり',
-  'ロクデナシ',
-  'tuki.',
-  'あたらよ',
-  'ナナヲアカリ',
-  'supercell',
-  'トゲナシトゲアリ',
-  '米津玄師',
-];
+import { ARTIST_SEEDS, REMOVED_ARTISTS } from './seeds/artists';
 
 const SONGS_FILE = path.resolve(process.cwd(), 'public', 'data', 'songs.json');
 const META_FILE = path.resolve(process.cwd(), 'public', 'data', 'catalog-meta.json');
@@ -71,20 +53,60 @@ async function fetchJson<T>(url: string): Promise<T | null> {
   return null;
 }
 
+function canonicalizeArtistName(artistJa: string): {
+  artistJa: string;
+  artistZh?: string | null;
+  artistRomaji?: string;
+} {
+  const norm = normalizeQuery(artistJa);
+  for (const seed of ARTIST_SEEDS) {
+    const terms = [seed.artistJa, ...(seed.matchAliases ?? [])].map(normalizeQuery);
+    if (terms.includes(norm)) {
+      return {
+        artistJa: seed.artistJa,
+        artistZh: seed.artistZh,
+        artistRomaji: seed.artistRomaji,
+      };
+    }
+  }
+  return { artistJa };
+}
+
 async function main() {
   const existingSongs = JSON.parse(await fs.readFile(SONGS_FILE, 'utf-8')) as Song[];
   const songsByKey = new Map<string, Song>();
-  for (const s of existingSongs) {
-    songsByKey.set(normalizeTrackKey(s.titleJa, s.artistJa), s);
+
+  // Step 0: Canonicalize existing artist names so Romanized/Japanese duplicates merge cleanly
+  for (const raw of existingSongs) {
+    if (REMOVED_ARTISTS.has(raw.artistJa)) continue;
+    const canon = canonicalizeArtistName(raw.artistJa);
+    const s: Song = {
+      ...raw,
+      artistJa: canon.artistJa,
+      artistZh: canon.artistZh !== undefined ? canon.artistZh : raw.artistZh,
+      artistRomaji: canon.artistRomaji ?? raw.artistRomaji,
+    };
+    const key = normalizeTrackKey(s.titleJa, s.artistJa);
+    if (!songsByKey.has(key)) {
+      songsByKey.set(key, s);
+    }
   }
+
+  // Count current tracks per seeded artist
+  const countMap = new Map<string, number>();
+  for (const s of songsByKey.values()) {
+    countMap.set(s.artistJa, (countMap.get(s.artistJa) ?? 0) + 1);
+  }
+
+  // Target: Vaundy (boost to 55!) + any seeded artist currently < 15 songs
+  const targets = ARTIST_SEEDS.filter(
+    (seed) => seed.artistJa === 'Vaundy' || (countMap.get(seed.artistJa) ?? 0) < 15
+  );
+  console.log(`Boosting ${targets.length} artists (including Vaundy and all <15-song seeded artists)...`);
 
   let nextSeq = songsByKey.size + 1;
 
-  for (const artistName of TARGET_ARTISTS) {
-    const seed = ARTIST_SEEDS.find((a) => a.artistJa === artistName);
-    if (!seed) continue;
-
-    // Step 1: Resolve exact Apple Music artistId
+  for (const seed of targets) {
     const searchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(
       seed.artistJa
     )}&country=jp&media=music&entity=musicArtist&limit=5`;
@@ -103,8 +125,9 @@ async function main() {
       continue;
     }
 
-    // Step 2: Lookup up to 60 official songs by artistId
-    const limit = seed.artistJa === 'ずっと真夜中でいいのに。' ? 80 : 50;
+    const isVaundy = seed.artistJa === 'Vaundy';
+    const limit = isVaundy ? 80 : 50;
+    const maxCap = isVaundy ? 55 : 30;
     const lookupUrl = `https://itunes.apple.com/lookup?id=${artistMatch.artistId}&entity=song&limit=${limit}&country=jp`;
     const tracksData = await fetchJson<{ results?: ITunesTrackItem[] }>(lookupUrl);
     await sleep(1800);
@@ -114,7 +137,6 @@ async function main() {
     );
 
     let added = 0;
-    const maxCap = seed.artistJa === 'ずっと真夜中でいいのに。' ? 55 : 38;
     let currentCount = Array.from(songsByKey.values()).filter(
       (s) => s.artistJa === seed.artistJa
     ).length;
@@ -155,9 +177,7 @@ async function main() {
       currentCount += 1;
     }
 
-    console.log(
-      `  ${seed.artistJa} (artistId=${artistMatch.artistId}): +${added} songs -> total ${currentCount}`
-    );
+    console.log(`  ${seed.artistJa}: +${added} -> total ${currentCount}`);
   }
 
   const songs = Array.from(songsByKey.values()).sort(

@@ -58,19 +58,41 @@ export function HomeSetup({
     [eligibleSongs]
   );
   const canStartClassic =
-    settings.answerMode === 'work' ? distinctWorkCount >= 4 : eligibleCount >= 4;
+    settings.answerMode === 'work'
+      ? distinctWorkCount >= 4 ||
+        (settings.scopeType === 'artist' &&
+          settings.artistDistractorMode === 'normal' &&
+          eligibleCount >= 1)
+      : settings.scopeType === 'artist' && settings.artistDistractorMode === 'normal'
+        ? eligibleCount >= 1
+        : eligibleCount >= 4;
 
-  // When searching, search ALL 174+ artists; otherwise show all artists with >= 3 songs
+  // Dynamic artist list & exact song counts under current year/work filters (shows ALL artists, never hides any!)
+  const dynamicArtists = useMemo(() => {
+    const map = new Map<string, ArtistPack>();
+    for (const s of songs) {
+      if (s.year < Math.max(1990, settings.yearMin) || s.year > settings.yearMax) continue;
+      if (settings.answerMode === 'work' && !s.workTitleZh) continue;
+      const cur = map.get(s.artistJa) ?? {
+        artistJa: s.artistJa,
+        artistZh: s.artistZh,
+        count: 0,
+      };
+      cur.count += 1;
+      map.set(s.artistJa, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.count - a.count || a.artistJa.localeCompare(b.artistJa));
+  }, [songs, settings.yearMin, settings.yearMax, settings.answerMode]);
+
   const filteredArtists = useMemo(() => {
     const q = artistQuery.trim().toLowerCase();
-    const base = q ? allArtists : artistPacks;
-    if (!q) return base;
-    return base.filter(
+    if (!q) return dynamicArtists;
+    return dynamicArtists.filter(
       (a) =>
         a.artistJa.toLowerCase().includes(q) ||
         (a.artistZh?.toLowerCase().includes(q) ?? false)
     );
-  }, [allArtists, artistPacks, artistQuery]);
+  }, [dynamicArtists, artistQuery]);
 
   const todayKey = getTaipeiDateKey();
   const dailyDone = getDailyCompletion(todayKey);
@@ -282,7 +304,7 @@ export function HomeSetup({
                   className={`seg-btn ${settings.scopeType === 'artist' ? 'active' : ''}`}
                   onClick={() => onChangeSettings({ ...settings, scopeType: 'artist' })}
                 >
-                  依歌手多選（{artistPacks.length}+）
+                  依歌手多選（{dynamicArtists.length} 位）
                 </button>
               </div>
 
@@ -309,7 +331,7 @@ export function HomeSetup({
                     <input
                       type="text"
                       className="text-input"
-                      placeholder={`搜尋全部 ${allArtists.length} 位歌手（可多選，如 LiSA、Eve、YOASOBI…）`}
+                      placeholder={`搜尋全部 ${dynamicArtists.length} 位歌手（可多選，如 Vaundy、ZUTOMAYO、LiSA…）`}
                       value={artistQuery}
                       onChange={(e) => setArtistQuery(e.target.value)}
                     />
@@ -323,6 +345,31 @@ export function HomeSetup({
                       </button>
                     )}
                   </div>
+                  {settings.answerMode !== 'typing' && (
+                    <div style={{ marginTop: 4 }}>
+                      <span className="mini-label">選歌手出題選項模式</span>
+                      <div className="segmented-row compact" style={{ marginBottom: 4 }}>
+                        <button
+                          type="button"
+                          className={`seg-btn ${settings.artistDistractorMode === 'artist_only' ? 'active' : ''}`}
+                          onClick={() =>
+                            onChangeSettings({ ...settings, artistDistractorMode: 'artist_only' })
+                          }
+                        >
+                          只出所選歌手的歌
+                        </button>
+                        <button
+                          type="button"
+                          className={`seg-btn ${settings.artistDistractorMode === 'normal' ? 'active' : ''}`}
+                          onClick={() =>
+                            onChangeSettings({ ...settings, artistDistractorMode: 'normal' })
+                          }
+                        >
+                          正常模式（跨歌手干擾）
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {settings.artists.length > 0 && (
                     <div className="selected-artists-row">
                       {settings.artists.map((name) => (
@@ -439,16 +486,22 @@ export function HomeSetup({
 
                 <div className="two-col-mini">
                   <div>
-                    <span className="mini-label">初始片段秒數</span>
+                    <span className="mini-label">初始片段秒數（越短越高倍分）</span>
                     <div className="segmented-row compact">
-                      {([5, 3, 1.5] as const).map((sec) => (
+                      {([0.5, 1, 3, 5] as const).map((sec) => (
                         <button
                           key={sec}
                           type="button"
                           className={`seg-btn ${settings.clipDurationSec === sec ? 'active' : ''}`}
                           onClick={() => onChangeSettings({ ...settings, clipDurationSec: sec })}
                         >
-                          {sec}s
+                          {sec === 0.5
+                            ? '0.5s ×2'
+                            : sec === 1
+                              ? '1s ×1.5'
+                              : sec === 3
+                                ? '3s 普通'
+                                : '5s 輕鬆'}
                         </button>
                       ))}
                     </div>

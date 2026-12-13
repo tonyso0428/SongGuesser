@@ -5,6 +5,8 @@ import { sharedAudioController } from '../lib/audio';
 import {
   advanceRound,
   extendClip,
+  getNextClipDuration,
+  getNextClipLabel,
   submitSingleAnswer,
   usePowerUp,
   type PowerUpType,
@@ -114,7 +116,7 @@ export function SingleGameView({
         e.preventDefault();
         if (!playing) playCurrent();
       } else if (e.key.toLowerCase() === 'e' && session.phase === 'playing') {
-        if (session.extensionStep < 2 && !playing) {
+        if (getNextClipDuration(session.currentClipDurationSec) !== null && !playing) {
           const next = extendClip(session);
           onUpdateSession(next);
           playCurrent(next.currentClipDurationSec);
@@ -208,12 +210,12 @@ export function SingleGameView({
           <VinylPlayer
             playing={playing}
             progress={progress}
-            durationSec={isRevealed ? 12 : session.currentClipDurationSec}
+            durationSec={isRevealed ? 8 : session.currentClipDurationSec}
             revealed={isRevealed}
             artworkUrl={round.song.artworkUrl}
-            canExtend={session.extensionStep < 2}
-            nextExtendLabel={session.extensionStep === 0 ? '6s · ×0.6' : '12s · ×0.35'}
-            onPlayReplay={() => playCurrent(isRevealed ? 12 : session.currentClipDurationSec)}
+            canExtend={getNextClipDuration(session.currentClipDurationSec) !== null}
+            nextExtendLabel={getNextClipLabel(session.currentClipDurationSec) ?? undefined}
+            onPlayReplay={() => playCurrent(isRevealed ? 8 : session.currentClipDurationSec)}
             onExtend={!isRevealed ? handleExtend : undefined}
             audioError={audioError}
           />
@@ -232,7 +234,10 @@ export function SingleGameView({
               <button
                 type="button"
                 className="powerup-btn"
-                disabled={session.powerUps.free_extend <= 0 || session.extensionStep >= 2}
+                disabled={
+                  session.powerUps.free_extend <= 0 ||
+                  getNextClipDuration(session.currentClipDurationSec) === null
+                }
                 onClick={() => handlePowerUp('free_extend')}
               >
                 ⏩ 免費延長 ({session.powerUps.free_extend})

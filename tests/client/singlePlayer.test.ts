@@ -39,6 +39,7 @@ const defaultSettings: SingleGameSettings = {
   scopeType: 'categories',
   categories: ['jpop', 'anime'],
   artists: [],
+  artistDistractorMode: 'artist_only',
   yearMin: 1990,
   yearMax: 2026,
   questionCount: 10,
@@ -194,5 +195,60 @@ describe('src/lib/singlePlayer', () => {
     expect(chosenIds).toContain('jp-f2');
     expect(chosenIds).toContain('jp-f3');
     expect(chosenIds.some((id) => id.startsWith('voc-'))).toBe(false);
+  });
+
+  it('balances song picks across unevenly sized categories', () => {
+    const songs: Song[] = [
+      ...Array.from({ length: 100 }, (_, i) => makeSong({ id: `jp-${i}`, categories: ['jpop'] })),
+      ...Array.from({ length: 10 }, (_, i) => makeSong({ id: `dr-${i}`, categories: ['drama'] })),
+    ];
+    const settings: SingleGameSettings = {
+      ...defaultSettings,
+      scopeType: 'categories',
+      categories: ['jpop', 'drama'],
+      questionCount: 10,
+    };
+    const res = createSingleSession(songs, settings, 'classic');
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const dramaCount = res.session.rounds.filter((r) => r.song.categories.includes('drama')).length;
+    const jpopCount = res.session.rounds.filter((r) => r.song.categories.includes('jpop')).length;
+    expect(dramaCount).toBe(5);
+    expect(jpopCount).toBe(5);
+  });
+
+  it('supports artist_only vs normal distractor modes in artist scope', () => {
+    const songs: Song[] = [
+      ...Array.from({ length: 5 }, (_, i) =>
+        makeSong({ id: `v-${i}`, artistJa: 'Vaundy', vocalType: 'male_solo', categories: ['jpop'] })
+      ),
+      ...Array.from({ length: 5 }, (_, i) =>
+        makeSong({ id: `k-${i}`, artistJa: '米津玄師', vocalType: 'male_solo', categories: ['jpop'] })
+      ),
+    ];
+
+    const onlyRes = createSingleSession(
+      songs,
+      { ...defaultSettings, scopeType: 'artist', artists: ['Vaundy'], artistDistractorMode: 'artist_only' },
+      'classic'
+    );
+    expect(onlyRes.ok).toBe(true);
+    if (onlyRes.ok) {
+      expect(
+        onlyRes.session.rounds[0].choices.every((c) => c.value.startsWith('v-'))
+      ).toBe(true);
+    }
+
+    const normalRes = createSingleSession(
+      songs,
+      { ...defaultSettings, scopeType: 'artist', artists: ['Vaundy'], artistDistractorMode: 'normal' },
+      'classic'
+    );
+    expect(normalRes.ok).toBe(true);
+    if (normalRes.ok) {
+      expect(
+        normalRes.session.rounds[0].choices.some((c) => c.value.startsWith('k-'))
+      ).toBe(true);
+    }
   });
 });

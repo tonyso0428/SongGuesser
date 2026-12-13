@@ -1,4 +1,4 @@
-import type { Song } from './types';
+import type { Song, SongCategory } from './types';
 
 function shuffleWithRng<T>(arr: T[], rng: () => number): T[] {
   const copy = [...arr];
@@ -7,6 +7,61 @@ function shuffleWithRng<T>(arr: T[], rng: () => number): T[] {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+/**
+ * Draws `count` unique songs with balanced weight across `selectedCategories`.
+ * Prevents huge categories (e.g. J-Pop 1300+) from drowning out smaller ones (e.g. Drama 90).
+ */
+export function pickBalancedSongs(
+  eligible: Song[],
+  selectedCategories: SongCategory[],
+  count: number,
+  rng: () => number = Math.random
+): Song[] {
+  const target = Math.min(count, eligible.length);
+  if (selectedCategories.length <= 1 || target <= 0) {
+    return shuffleWithRng(eligible, rng).slice(0, target);
+  }
+
+  const buckets = selectedCategories
+    .map((cat) => shuffleWithRng(eligible.filter((s) => s.categories.includes(cat)), rng))
+    .filter((b) => b.length > 0);
+
+  if (buckets.length <= 1) {
+    return shuffleWithRng(eligible, rng).slice(0, target);
+  }
+
+  const picked: Song[] = [];
+  const usedIds = new Set<string>();
+  const cursors = buckets.map(() => 0);
+
+  let order = shuffleWithRng(
+    buckets.map((_, i) => i),
+    rng
+  );
+
+  while (picked.length < target) {
+    let progressed = false;
+    for (const bIdx of order) {
+      if (picked.length >= target) break;
+      const bucket = buckets[bIdx];
+      while (cursors[bIdx] < bucket.length && usedIds.has(bucket[cursors[bIdx]].id)) {
+        cursors[bIdx] += 1;
+      }
+      if (cursors[bIdx] < bucket.length) {
+        const song = bucket[cursors[bIdx]];
+        cursors[bIdx] += 1;
+        usedIds.add(song.id);
+        picked.push(song);
+        progressed = true;
+      }
+    }
+    if (!progressed) break;
+    order = shuffleWithRng(order, rng);
+  }
+
+  return shuffleWithRng(picked, rng);
 }
 
 function sharesCategory(a: Song, b: Song): boolean {

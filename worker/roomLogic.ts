@@ -10,7 +10,7 @@ import {
   type Song,
 } from '../shared/types';
 import { calculateMultiplayerScore } from '../shared/scoring';
-import { orderDistractorCandidates } from '../shared/distractors';
+import { orderDistractorCandidates, pickBalancedSongs } from '../shared/distractors';
 
 const ROOM_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const MAX_PLAYERS = 12;
@@ -57,6 +57,7 @@ export class RoomEngine {
     scopeType: 'categories',
     categories: [...ALL_CATEGORIES],
     artists: [],
+    artistDistractorMode: 'artist_only',
     yearMin: 1990,
     yearMax: 2026,
     questionCount: 10,
@@ -256,8 +257,18 @@ export class RoomEngine {
       return song.categories.some((c) => this.settings.categories.includes(c));
     });
 
+    const distractorPool =
+      this.settings.scopeType === 'artist' && this.settings.artistDistractorMode === 'normal'
+        ? catalog.filter(
+            (s) =>
+              s.year >= Math.max(1990, this.settings.yearMin) &&
+              s.year <= this.settings.yearMax &&
+              (this.settings.answerMode !== 'work' || Boolean(s.workTitleZh))
+          )
+        : eligible;
+
     if (this.settings.answerMode === 'work') {
-      const distinctWorks = new Set(eligible.map((s) => s.workTitleZh).filter(Boolean));
+      const distinctWorks = new Set(distractorPool.map((s) => s.workTitleZh).filter(Boolean));
       if (distinctWorks.size < this.settings.optionCount) {
         return {
           ok: false,
@@ -266,7 +277,12 @@ export class RoomEngine {
       }
     }
 
-    const minNeeded = this.settings.answerMode === 'typing' ? 4 : this.settings.optionCount;
+    const minNeeded =
+      this.settings.scopeType === 'artist' && this.settings.artistDistractorMode === 'normal'
+        ? 1
+        : this.settings.answerMode === 'typing'
+          ? 4
+          : this.settings.optionCount;
     if (eligible.length < minNeeded) {
       return {
         ok: false,
@@ -274,14 +290,19 @@ export class RoomEngine {
       };
     }
 
-    const picked = shuffle(eligible).slice(0, Math.min(this.settings.questionCount, eligible.length));
+    const targetCount = Math.min(this.settings.questionCount, eligible.length);
+    const picked =
+      this.settings.scopeType === 'categories' && this.settings.categories.length >= 2
+        ? pickBalancedSongs(eligible, this.settings.categories, targetCount)
+        : shuffle(eligible).slice(0, targetCount);
+
     this.rounds = picked.map((song) => ({
       song,
       startOffset:
         this.settings.clipPosition === 'chorus'
           ? Number((6 + Math.random() * 6).toFixed(1))
           : Number((2 + Math.random() * 14).toFixed(1)),
-      options: this.buildChoices(song, eligible),
+      options: this.buildChoices(song, distractorPool),
     }));
 
     this.history = [];
@@ -485,12 +506,27 @@ export class RoomEngine {
           }
         : null;
 
+    const hideScores = this.phase === 'PLAYING';
+    const players = Array.from(this.players.values())
+      .map((p) =>
+        hideScores
+          ? {
+              ...p,
+              score: p.score - p.lastPointsEarned,
+              correctCurrentRound: false,
+              lastPointsEarned: 0,
+              isFirstCorrect: false,
+            }
+          : p
+      )
+      .sort((a, b) => b.score - a.score);
+
     return {
       code: this.code,
       phase: this.phase,
       hostId: this.hostId,
       settings: this.settings,
-      players: Array.from(this.players.values()).sort((a, b) => b.score - a.score),
+      players,
       currentRound,
       reveal: this.reveal,
       history: this.history,

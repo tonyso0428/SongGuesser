@@ -55,6 +55,26 @@ describe('shared/scoring', () => {
       combo: 1,
     });
     expect(nineChoice).toBe(1300);
+
+    const hell05 = calculateSingleScore({
+      answerMode: 'choice',
+      optionCount: 4,
+      extensionsUsed: 0,
+      effectiveClipSec: 0.5,
+      elapsedMs: 6000,
+      combo: 1,
+    });
+    expect(hell05).toBe(2000);
+
+    const hard10 = calculateSingleScore({
+      answerMode: 'choice',
+      optionCount: 4,
+      extensionsUsed: 0,
+      effectiveClipSec: 1,
+      elapsedMs: 6000,
+      combo: 1,
+    });
+    expect(hard10).toBe(1500);
   });
 
   it('returns Traditional Chinese rank title', () => {

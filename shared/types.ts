@@ -63,17 +63,19 @@ export interface Song {
 export type AnswerMode = 'choice' | 'typing' | 'work';
 export type ClipPosition = 'random' | 'chorus';
 export type OptionCount = 4 | 6 | 9;
+export type ArtistDistractorMode = 'artist_only' | 'normal';
 
 export interface SingleGameSettings {
   scopeType: 'categories' | 'artist';
   categories: SongCategory[];
   artists: string[];
+  artistDistractorMode: ArtistDistractorMode;
   yearMin: number;
   yearMax: number;
   questionCount: 10 | 20 | 25 | 30;
   answerMode: AnswerMode;
   clipPosition: ClipPosition;
-  clipDurationSec: 5 | 3 | 1.5;
+  clipDurationSec: 5 | 3 | 1 | 0.5;
   optionCount: OptionCount;
   timeLimitSec: 0 | 10 | 15 | 20 | 30;
   smartDistractors: boolean;
@@ -83,13 +85,14 @@ export interface RoomSettings {
   scopeType: 'categories' | 'artist';
   categories: SongCategory[];
   artists: string[];
+  artistDistractorMode: ArtistDistractorMode;
   yearMin: number;
   yearMax: number;
   questionCount: 5 | 10 | 15 | 20 | 25 | 30;
   answerMode: AnswerMode;
   optionCount: 4 | 6;
   clipPosition: ClipPosition;
-  clipDurationSec: 3 | 5 | 8;
+  clipDurationSec: 0.5 | 1 | 3 | 5 | 8;
   timeLimitSec: 15 | 20 | 30;
   smartDistractors: boolean;
 }

@@ -269,6 +269,17 @@ export function MultiplayerGameView({
           </div>
 
           <div className="card answer-pane">
+            {(() => {
+              const myResult = room.reveal.playerResults.find((r) => r.playerId === playerId);
+              if (!myResult) return null;
+              return (
+                <div className={`reveal-banner ${myResult.correct ? 'ok' : 'miss'}`}>
+                  {myResult.correct
+                    ? `🎉 你答對了！ +${myResult.pointsEarned} 分${myResult.isFirstCorrect ? '（⚡ 搶答第一！）' : ''}`
+                    : '😅 這題沒答對，下一題加油！'}
+                </div>
+              );
+            })()}
             <h3 className="section-label">本題戰報與即時排行</h3>
             <div className="leaderboard-list">
               {room.reveal.playerResults.map((r) => (
@@ -341,10 +352,8 @@ export function MultiplayerGameView({
                   👀 你在對局中途加入，本題觀戰中，下一題將自動加入搶答計分！
                 </div>
               ) : isLocked ? (
-                <div className={`reveal-banner ${me?.correctCurrentRound ? 'ok' : 'miss'}`}>
-                  {me?.correctCurrentRound
-                    ? `⚡ 答對了！+${me.lastPointsEarned} 分，等待其他玩家作答…`
-                    : '已鎖定作答，等待揭曉結果…'}
+                <div className="hint-banner" style={{ textAlign: 'center', padding: '18px 16px' }}>
+                  🔒 已鎖定作答，等待全員完成或倒數結束後統一揭曉對錯與得分…
                 </div>
               ) : round.answerMode === 'typing' ? (
                 <div className="typing-panel">

@@ -110,9 +110,13 @@ describe('worker/roomLogic', () => {
     engine.disconnectPlayer('p1', 5000);
     expect(engine.getPublicSnapshot(5000).hostId).toBe('p2');
 
-    // p1 reconnects -> keeps score
+    // During PLAYING, score/correctness of current round stays hidden until REVEAL
     engine.joinPlayer('p1', '房主', 6000);
-    expect(engine.getPublicSnapshot(6000).players.find((p) => p.id === 'p1')?.score).toBeGreaterThan(500);
+    expect(engine.getPublicSnapshot(6000).players.find((p) => p.id === 'p1')?.score).toBe(0);
+
+    // After REVEAL, p1's earned score is revealed and preserved!
+    engine.onAlarm(23000);
+    expect(engine.getPublicSnapshot(23000).players.find((p) => p.id === 'p1')?.score).toBeGreaterThan(500);
   });
 
   it('enforces max 12 players and allows unlimited retries in typing mode', () => {

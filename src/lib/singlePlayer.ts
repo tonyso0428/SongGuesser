@@ -6,8 +6,24 @@ import type {
   Song,
 } from '../../shared/types';
 import { createSeededRng, getTaipeiDateKey, pickDailySongs } from '../../shared/prng';
-import { calculateSingleScore } from '../../shared/scoring';
-import { orderDistractorCandidates } from '../../shared/distractors';
+import { calculateSingleScore, getClipDurationMultiplier } from '../../shared/scoring';
+import { orderDistractorCandidates, pickBalancedSongs } from '../../shared/distractors';
+
+const CLIP_LADDER = [0.5, 1, 3, 6, 12] as const;
+
+export function getNextClipDuration(currentSec: number): number | null {
+  for (const step of CLIP_LADDER) {
+    if (step > currentSec) return step;
+  }
+  return null;
+}
+
+export function getNextClipLabel(currentSec: number): string | null {
+  const next = getNextClipDuration(currentSec);
+  if (next === null) return null;
+  const mult = getClipDurationMultiplier(next);
+  return `${next}s · ×${mult}`;
+}
 
 export type PowerUpType = 'fifty_fifty' | 'free_extend' | 'swap_song';
 
@@ -30,6 +46,7 @@ export interface SingleSession {
   dateKey?: string;
   settings: SingleGameSettings;
   pool: Song[];
+  distractorPool: Song[];
   rounds: SingleRound[];
   currentIndex: number;
   phase: 'playing' | 'reveal' | 'finished';
@@ -37,7 +54,8 @@ export interface SingleSession {
   combo: number;
   maxCombo: number;
   currentClipDurationSec: number;
-  extensionStep: number; // 0 = base, 1 = 6s, 2 = 12s
+  scoringClipDurationSec: number;
+  extensionStep: number;
   extensionsUsed: number; // paid extensions only
   eliminatedChoices: string[];
   typingHintText: string | null;
@@ -154,15 +172,28 @@ export function createSingleSession(
       : Math.random;
 
   let eligible: Song[];
+  let distractorPool: Song[];
   let selectedSongs: Song[];
 
   if (mode === 'daily') {
     eligible = allSongs.filter((s) => s.year >= 1990);
+    distractorPool = eligible;
     selectedSongs = pickDailySongs(eligible, effectiveDateKey!, 5);
   } else {
     eligible = filterSongsForSettings(allSongs, settings);
+    // In artist mode: 'artist_only' restricts choices to selected artists; 'normal' uses full year/work pool
+    distractorPool =
+      settings.scopeType === 'artist' && settings.artistDistractorMode === 'normal'
+        ? allSongs.filter(
+            (s) =>
+              s.year >= Math.max(1990, settings.yearMin) &&
+              s.year <= settings.yearMax &&
+              (settings.answerMode !== 'work' || Boolean(s.workTitleZh))
+          )
+        : eligible;
+
     if (settings.answerMode === 'work') {
-      const distinctWorks = new Set(eligible.map((s) => s.workTitleZh).filter(Boolean));
+      const distinctWorks = new Set(distractorPool.map((s) => s.workTitleZh).filter(Boolean));
       if (distinctWorks.size < Math.min(4, settings.optionCount)) {
         return {
           ok: false,
@@ -170,17 +201,23 @@ export function createSingleSession(
         };
       }
     }
-    const minNeeded = settings.answerMode === 'typing' ? 4 : Math.min(4, settings.optionCount);
-    if (eligible.length < minNeeded) {
+    const minEligible =
+      settings.scopeType === 'artist' && settings.artistDistractorMode === 'normal'
+        ? 1
+        : settings.answerMode === 'typing'
+          ? 4
+          : Math.min(4, settings.optionCount);
+    if (eligible.length < minEligible) {
       return {
         ok: false,
-        error: `目前篩選條件下僅有 ${eligible.length} 首歌，請放寬分類或年代範圍（至少需要 ${minNeeded} 首）。`,
+        error: `目前篩選條件下僅有 ${eligible.length} 首歌，請放寬分類或年代範圍（至少需要 ${minEligible} 首）。`,
       };
     }
-    selectedSongs = shuffle(eligible, rng).slice(
-      0,
-      Math.min(settings.questionCount || 10, eligible.length)
-    );
+    const targetCount = Math.min(settings.questionCount || 10, eligible.length);
+    selectedSongs =
+      settings.scopeType === 'categories' && settings.categories.length >= 2
+        ? pickBalancedSongs(eligible, settings.categories, targetCount, rng)
+        : shuffle(eligible, rng).slice(0, targetCount);
   }
 
   const effectiveSettings: SingleGameSettings =
@@ -200,7 +237,7 @@ export function createSingleSession(
     startOffset: pickStartOffset(effectiveSettings.clipPosition, rng),
     choices: generateChoices(
       song,
-      eligible,
+      distractorPool,
       effectiveSettings.optionCount,
       effectiveSettings.answerMode,
       rng,
@@ -218,6 +255,7 @@ export function createSingleSession(
       dateKey: effectiveDateKey,
       settings: effectiveSettings,
       pool: eligible,
+      distractorPool,
       rounds,
       currentIndex: 0,
       phase: 'playing',
@@ -225,6 +263,7 @@ export function createSingleSession(
       combo: 0,
       maxCombo: 0,
       currentClipDurationSec: effectiveSettings.clipDurationSec,
+      scoringClipDurationSec: effectiveSettings.clipDurationSec,
       extensionStep: 0,
       extensionsUsed: 0,
       eliminatedChoices: [],
@@ -241,19 +280,16 @@ export function createSingleSession(
   };
 }
 
-function nextClipDuration(step: number): number {
-  if (step === 1) return 6;
-  return 12;
-}
-
 export function extendClip(session: SingleSession): SingleSession {
-  if (session.phase !== 'playing' || session.extensionStep >= 2) return session;
-  const nextStep = session.extensionStep + 1;
+  if (session.phase !== 'playing') return session;
+  const nextSec = getNextClipDuration(session.currentClipDurationSec);
+  if (nextSec === null) return session;
   return {
     ...session,
-    extensionStep: nextStep,
+    extensionStep: session.extensionStep + 1,
     extensionsUsed: session.extensionsUsed + 1,
-    currentClipDurationSec: nextClipDuration(nextStep),
+    currentClipDurationSec: nextSec,
+    scoringClipDurationSec: nextSec,
   };
 }
 
@@ -263,12 +299,12 @@ export function usePowerUp(session: SingleSession, type: PowerUpType): SingleSes
   if (!round) return session;
 
   if (type === 'free_extend') {
-    if (session.extensionStep >= 2) return session;
-    const nextStep = session.extensionStep + 1;
+    const nextSec = getNextClipDuration(session.currentClipDurationSec);
+    if (nextSec === null) return session;
     return {
       ...session,
-      extensionStep: nextStep,
-      currentClipDurationSec: nextClipDuration(nextStep),
+      extensionStep: session.extensionStep + 1,
+      currentClipDurationSec: nextSec,
       powerUps: { ...session.powerUps, free_extend: session.powerUps.free_extend - 1 },
     };
   }
@@ -312,7 +348,7 @@ export function usePowerUp(session: SingleSession, type: PowerUpType): SingleSes
       startOffset: pickStartOffset(session.settings.clipPosition, Math.random),
       choices: generateChoices(
         replacement,
-        session.pool,
+        session.distractorPool,
         session.settings.optionCount,
         session.settings.answerMode,
         Math.random,
@@ -325,6 +361,7 @@ export function usePowerUp(session: SingleSession, type: PowerUpType): SingleSes
       ...session,
       rounds: nextRounds,
       currentClipDurationSec: session.settings.clipDurationSec,
+      scoringClipDurationSec: session.settings.clipDurationSec,
       extensionStep: 0,
       extensionsUsed: 0,
       eliminatedChoices: [],
@@ -358,6 +395,7 @@ export function submitSingleAnswer(
         answerMode: session.settings.answerMode,
         optionCount: session.settings.optionCount,
         extensionsUsed: session.extensionsUsed,
+        effectiveClipSec: session.scoringClipDurationSec,
         elapsedMs,
         combo: nextCombo,
       })
@@ -398,6 +436,7 @@ export function advanceRound(session: SingleSession): SingleSession {
     currentIndex: nextIndex,
     phase: 'playing',
     currentClipDurationSec: session.settings.clipDurationSec,
+    scoringClipDurationSec: session.settings.clipDurationSec,
     extensionStep: 0,
     extensionsUsed: 0,
     eliminatedChoices: [],

@@ -4,6 +4,7 @@ import {
   CATEGORY_LABELS,
   type RoomPublicState,
   type RoomSettings,
+  type Song,
   type SongCategory,
 } from '../../shared/types';
 import type { ArtistPack } from '../hooks/useCatalog';
@@ -12,8 +13,7 @@ import { sharedAudioController } from '../lib/audio';
 interface MultiplayerLobbyProps {
   room: RoomPublicState;
   playerId: string;
-  artistPacks: ArtistPack[];
-  allArtists: ArtistPack[];
+  songs: Song[];
   error?: string | null;
   onSetReady: (ready: boolean) => void;
   onUpdateSettings: (patch: Partial<RoomSettings>) => void;
@@ -24,8 +24,7 @@ interface MultiplayerLobbyProps {
 export function MultiplayerLobby({
   room,
   playerId,
-  artistPacks,
-  allArtists,
+  songs,
   error,
   onSetReady,
   onUpdateSettings,
@@ -38,16 +37,40 @@ export function MultiplayerLobby({
   const me = room.players.find((p) => p.id === playerId);
   const inviteUrl = `${window.location.origin}/?room=${room.code}`;
 
+  const dynamicArtists = useMemo(() => {
+    const map = new Map<string, ArtistPack>();
+    for (const s of songs) {
+      if (s.year < Math.max(1990, room.settings.yearMin) || s.year > room.settings.yearMax) continue;
+      if (room.settings.answerMode === 'work' && !s.workTitleZh) continue;
+      const cur = map.get(s.artistJa) ?? { artistJa: s.artistJa, artistZh: s.artistZh, count: 0 };
+      cur.count += 1;
+      map.set(s.artistJa, cur);
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => b.count - a.count || a.artistJa.localeCompare(b.artistJa)
+    );
+  }, [songs, room.settings.yearMin, room.settings.yearMax, room.settings.answerMode]);
+
   const filteredArtists = useMemo(() => {
     const q = artistQuery.trim().toLowerCase();
-    const base = q ? allArtists : artistPacks;
-    if (!q) return base;
-    return base.filter(
+    if (!q) return dynamicArtists;
+    return dynamicArtists.filter(
       (a) =>
         a.artistJa.toLowerCase().includes(q) ||
         (a.artistZh?.toLowerCase().includes(q) ?? false)
     );
-  }, [allArtists, artistPacks, artistQuery]);
+  }, [dynamicArtists, artistQuery]);
+
+  const eligibleCount = useMemo(() => {
+    return songs.filter((s) => {
+      if (s.year < Math.max(1990, room.settings.yearMin) || s.year > room.settings.yearMax) return false;
+      if (room.settings.answerMode === 'work' && !s.workTitleZh) return false;
+      if (room.settings.scopeType === 'artist') {
+        return room.settings.artists.includes(s.artistJa);
+      }
+      return s.categories.some((c) => room.settings.categories.includes(c));
+    }).length;
+  }, [songs, room.settings]);
 
   const handleCopyInvite = async () => {
     try {
@@ -125,24 +148,29 @@ export function MultiplayerLobby({
               {me?.ready ? '取消準備' : '🔊 準備完成（並解鎖音效）'}
             </button>
             <p className="muted-sm" style={{ margin: 0, textAlign: 'center' }}>
-              手機瀏覽器請務必點擊「準備完成」解鎖自動播歌權限。
+              手機瀏覽器請務必點擊「準備完成」解鎖自動播歌權限。作答後統一於揭曉畫面公布對錯與分數！
             </p>
           </div>
         </section>
 
         <section className="card panel-col">
-          <h2 className="section-label">
-            對戰規則設定 {!isHost && <span className="muted-sm">（由房主調整）</span>}
-          </h2>
+          <div className="section-head-row">
+            <h2 className="section-label" style={{ marginBottom: 0 }}>
+              對戰規則設定 {!isHost && <span className="muted-sm">（由房主調整）</span>}
+            </h2>
+            <span className={`pool-badge ${eligibleCount < 4 ? 'warn' : ''}`}>
+              符合條件：{eligibleCount} 首
+            </span>
+          </div>
 
-          <div className="segmented-row">
+          <div className="segmented-row" style={{ marginTop: 10 }}>
             <button
               type="button"
               disabled={!isHost}
               className={`seg-btn ${room.settings.scopeType === 'categories' ? 'active' : ''}`}
               onClick={() => onUpdateSettings({ scopeType: 'categories' })}
             >
-              依分類複選
+              依分類複選（平衡權重）
             </button>
             <button
               type="button"
@@ -175,7 +203,7 @@ export function MultiplayerLobby({
                   type="text"
                   className="text-input"
                   disabled={!isHost}
-                  placeholder={`搜尋全部 ${allArtists.length} 位歌手（可多選）`}
+                  placeholder={`搜尋全部 ${dynamicArtists.length} 位歌手（可多選）`}
                   value={artistQuery}
                   onChange={(e) => setArtistQuery(e.target.value)}
                 />
@@ -189,6 +217,26 @@ export function MultiplayerLobby({
                   </button>
                 )}
               </div>
+              {room.settings.answerMode !== 'typing' && (
+                <div className="segmented-row compact" style={{ marginBottom: 4 }}>
+                  <button
+                    type="button"
+                    disabled={!isHost}
+                    className={`seg-btn ${room.settings.artistDistractorMode === 'artist_only' ? 'active' : ''}`}
+                    onClick={() => onUpdateSettings({ artistDistractorMode: 'artist_only' })}
+                  >
+                    只出所選歌手的歌
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!isHost}
+                    className={`seg-btn ${room.settings.artistDistractorMode === 'normal' ? 'active' : ''}`}
+                    onClick={() => onUpdateSettings({ artistDistractorMode: 'normal' })}
+                  >
+                    正常模式（跨歌手干擾）
+                  </button>
+                </div>
+              )}
               <div className="artist-scroll">
                 {filteredArtists.map((a) => (
                   <button
@@ -313,31 +361,38 @@ export function MultiplayerLobby({
               </div>
             </div>
 
-            <div>
-              <span className="mini-label">片段秒數 / 每題限時</span>
-              <div className="segmented-row compact">
-                {([3, 5, 8] as const).map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    disabled={!isHost}
-                    className={`seg-btn ${room.settings.clipDurationSec === s ? 'active' : ''}`}
-                    onClick={() => onUpdateSettings({ clipDurationSec: s })}
-                  >
-                    聽 {s}s
-                  </button>
-                ))}
-                {([15, 20, 30] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    disabled={!isHost}
-                    className={`seg-btn ${room.settings.timeLimitSec === t ? 'active' : ''}`}
-                    onClick={() => onUpdateSettings({ timeLimitSec: t })}
-                  >
-                    限 {t}s
-                  </button>
-                ))}
+            <div className="two-col-mini">
+              <div>
+                <span className="mini-label">播放片段秒數</span>
+                <div className="segmented-row compact">
+                  {([0.5, 1, 3, 5, 8] as const).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      disabled={!isHost}
+                      className={`seg-btn ${room.settings.clipDurationSec === s ? 'active' : ''}`}
+                      onClick={() => onUpdateSettings({ clipDurationSec: s })}
+                    >
+                      {s}s
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <span className="mini-label">每題限時</span>
+                <div className="segmented-row compact">
+                  {([15, 20, 30] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      disabled={!isHost}
+                      className={`seg-btn ${room.settings.timeLimitSec === t ? 'active' : ''}`}
+                      onClick={() => onUpdateSettings({ timeLimitSec: t })}
+                    >
+                      {t}s
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

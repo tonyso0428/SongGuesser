@@ -169,12 +169,13 @@ export class RoomDO {
 
     if (msg.type === 'submit_answer') {
       const fb = this.engine.submitAnswer(playerId, msg.value, now);
+      // Do not spoil correctness or points until REVEAL phase!
       this.send(ws, {
         type: 'answer_feedback',
-        correct: fb.correct,
+        correct: false,
         locked: fb.locked,
-        pointsEarned: fb.pointsEarned,
-        message: fb.message,
+        pointsEarned: 0,
+        message: fb.locked ? '已鎖定作答，等待揭曉結果…' : fb.message,
       });
       await this.syncAlarm();
       this.broadcastState();

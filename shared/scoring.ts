@@ -4,8 +4,17 @@ export interface SingleScoreParams {
   answerMode: AnswerMode;
   optionCount: OptionCount;
   extensionsUsed: number;
+  effectiveClipSec?: number;
   elapsedMs: number;
   combo: number;
+}
+
+export function getClipDurationMultiplier(clipSec: number): number {
+  if (clipSec <= 0.5) return 2.0;
+  if (clipSec <= 1) return 1.5;
+  if (clipSec <= 5) return 1.0;
+  if (clipSec <= 6) return 0.6;
+  return 0.35;
 }
 
 export function calculateSingleScore(params: SingleScoreParams): number {
@@ -18,14 +27,16 @@ export function calculateSingleScore(params: SingleScoreParams): number {
     modeMultiplier = 1.3;
   }
 
-  let extensionMultiplier = 1;
-  if (params.extensionsUsed === 1) {
-    extensionMultiplier = 0.6;
+  let clipMultiplier = 1;
+  if (params.effectiveClipSec !== undefined) {
+    clipMultiplier = getClipDurationMultiplier(params.effectiveClipSec);
+  } else if (params.extensionsUsed === 1) {
+    clipMultiplier = 0.6;
   } else if (params.extensionsUsed >= 2) {
-    extensionMultiplier = 0.35;
+    clipMultiplier = 0.35;
   }
 
-  const base = Math.round(1000 * modeMultiplier * extensionMultiplier);
+  const base = Math.round(1000 * modeMultiplier * clipMultiplier);
   const speedBonus =
     params.elapsedMs < 5000
       ? Math.round(300 * (1 - Math.max(0, params.elapsedMs) / 5000))

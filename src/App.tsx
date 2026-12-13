@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS: SingleGameSettings = {
   scopeType: 'categories',
   categories: [...ALL_CATEGORIES],
   artists: [],
+  artistDistractorMode: 'artist_only',
   yearMin: 1990,
   yearMax: 2026,
   questionCount: 10,
@@ -115,8 +116,7 @@ export function App() {
           <MultiplayerLobby
             room={mp.roomState}
             playerId={mp.playerId}
-            artistPacks={catalog.artistPacks}
-            allArtists={catalog.allArtists}
+            songs={catalog.songs}
             error={mp.error}
             onSetReady={mp.setReady}
             onUpdateSettings={mp.updateSettings}

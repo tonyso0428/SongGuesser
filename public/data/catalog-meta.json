@@ -1,16 +1,21 @@
 {
-  "totalSongs": 2816,
-  "generatedAt": "2026-12-13T07:47:53.166Z",
+  "totalSongs": 3769,
+  "generatedAt": "2026-12-13T08:53:09.881Z",
   "categoryCounts": {
-    "jpop": 1585,
-    "anime": 669,
-    "drama": 118,
-    "band": 1168,
-    "vocaloid": 230,
-    "vtuber_utaite": 245,
-    "citypop": 166
+    "jpop": 2119,
+    "anime": 829,
+    "drama": 162,
+    "band": 1502,
+    "vocaloid": 428,
+    "vtuber_utaite": 338,
+    "citypop": 219
   },
   "artistPacks": [
+    {
+      "artistJa": "Vaundy",
+      "artistZh": "Vaundy",
+      "count": 55
+    },
     {
       "artistJa": "ずっと真夜中でいいのに。",
       "artistZh": "永遠是深夜有多好。",
@@ -117,6 +122,16 @@
       "count": 30
     },
     {
+      "artistJa": "嵐",
+      "artistZh": "嵐 ARASHI",
+      "count": 30
+    },
+    {
+      "artistJa": "ano",
+      "artistZh": "ano",
+      "count": 30
+    },
+    {
       "artistJa": "藤井 風",
       "artistZh": "藤井風",
       "count": 30
@@ -132,8 +147,163 @@
       "count": 30
     },
     {
+      "artistJa": "『ユイカ』",
+      "artistZh": "Yuika",
+      "count": 30
+    },
+    {
+      "artistJa": "miwa",
+      "artistZh": "miwa",
+      "count": 30
+    },
+    {
+      "artistJa": "Superfly",
+      "artistZh": "Superfly",
+      "count": 30
+    },
+    {
+      "artistJa": "Omoinotake",
+      "artistZh": "Omoinotake",
+      "count": 30
+    },
+    {
+      "artistJa": "カンザキイオリ",
+      "artistZh": "神崎伊織",
+      "count": 30
+    },
+    {
+      "artistJa": "大塚 愛",
+      "artistZh": "大塚愛",
+      "count": 30
+    },
+    {
+      "artistJa": "[Alexandros]",
+      "artistZh": "[Alexandros]",
+      "count": 30
+    },
+    {
+      "artistJa": "いきものがかり",
+      "artistZh": "生物股長",
+      "count": 30
+    },
+    {
+      "artistJa": "スキマスイッチ",
+      "artistZh": "無限開關",
+      "count": 30
+    },
+    {
+      "artistJa": "wacci",
+      "artistZh": "wacci",
+      "count": 30
+    },
+    {
+      "artistJa": "FLOW",
+      "artistZh": "FLOW",
+      "count": 30
+    },
+    {
+      "artistJa": "MIMI",
+      "artistZh": "MIMI",
+      "count": 30
+    },
+    {
+      "artistJa": "DAZBEE",
+      "artistZh": "DAZBEE",
+      "count": 30
+    },
+    {
+      "artistJa": "理芽",
+      "artistZh": "理芽 RIM",
+      "count": 30
+    },
+    {
+      "artistJa": "yama",
+      "artistZh": "yama",
+      "count": 30
+    },
+    {
+      "artistJa": "すりぃ",
+      "artistZh": "THREEE",
+      "count": 30
+    },
+    {
+      "artistJa": "須田景凪",
+      "artistZh": "須田景凪 (バルーン)",
+      "count": 30
+    },
+    {
+      "artistJa": "asmi",
+      "artistZh": "asmi",
+      "count": 30
+    },
+    {
+      "artistJa": "EGOIST",
+      "artistZh": "EGOIST",
+      "count": 30
+    },
+    {
+      "artistJa": "BUMP OF CHICKEN",
+      "artistZh": "BUMP OF CHICKEN",
+      "count": 30
+    },
+    {
+      "artistJa": "秦 基博",
+      "artistZh": "秦基博",
+      "count": 30
+    },
+    {
       "artistJa": "ONE OK ROCK",
       "artistZh": "ONE OK ROCK",
+      "count": 30
+    },
+    {
+      "artistJa": "GReeeeN",
+      "artistZh": "GReeeeN",
+      "count": 30
+    },
+    {
+      "artistJa": "Orangestar",
+      "artistZh": "Orangestar",
+      "count": 30
+    },
+    {
+      "artistJa": "平井堅",
+      "artistZh": "平井堅",
+      "count": 30
+    },
+    {
+      "artistJa": "MISIA",
+      "artistZh": "MISIA 米希亞",
+      "count": 30
+    },
+    {
+      "artistJa": "YUI",
+      "artistZh": "YUI",
+      "count": 30
+    },
+    {
+      "artistJa": "majiko",
+      "artistZh": "majiko",
+      "count": 30
+    },
+    {
+      "artistJa": "KIRINJI",
+      "artistZh": "麒麟兒 KIRINJI",
+      "count": 30
+    },
+    {
+      "artistJa": "Suchmos",
+      "artistZh": "Suchmos",
+      "count": 30
+    },
+    {
+      "artistJa": "じん",
+      "artistZh": "Jin 自然之敵P",
+      "count": 30
+    },
+    {
+      "artistJa": "ZARD",
+      "artistZh": "ZARD",
       "count": 30
     },
     {
@@ -167,8 +337,18 @@
       "count": 29
     },
     {
+      "artistJa": "福山雅治",
+      "artistZh": "福山雅治",
+      "count": 29
+    },
+    {
       "artistJa": "倉木麻衣",
       "artistZh": "倉木麻衣",
+      "count": 29
+    },
+    {
+      "artistJa": "椎名林檎",
+      "artistZh": "椎名林檎",
       "count": 29
     },
     {
@@ -232,11 +412,6 @@
       "count": 28
     },
     {
-      "artistJa": "Vaundy",
-      "artistZh": "Vaundy",
-      "count": 28
-    },
-    {
       "artistJa": "優里",
       "artistZh": "優里",
       "count": 28
@@ -249,11 +424,6 @@
     {
       "artistJa": "MAISONdes",
       "artistZh": "MAISONdes",
-      "count": 28
-    },
-    {
-      "artistJa": "福山雅治",
-      "artistZh": "福山雅治",
       "count": 28
     },
     {
@@ -274,11 +444,6 @@
     {
       "artistJa": "SEKAI NO OWARI",
       "artistZh": "世界末日",
-      "count": 28
-    },
-    {
-      "artistJa": "椎名林檎",
-      "artistZh": "椎名林檎",
       "count": 28
     },
     {
@@ -317,8 +482,18 @@
       "count": 27
     },
     {
+      "artistJa": "さユり",
+      "artistZh": "Sayuri (酸欠少女)",
+      "count": 27
+    },
+    {
       "artistJa": "Perfume",
       "artistZh": "Perfume",
+      "count": 27
+    },
+    {
+      "artistJa": "wowaka",
+      "artistZh": "wowaka",
       "count": 27
     },
     {
@@ -422,6 +597,11 @@
       "count": 23
     },
     {
+      "artistJa": "中島美嘉",
+      "artistZh": "中島美嘉",
+      "count": 23
+    },
+    {
       "artistJa": "りりあ。",
       "artistZh": "Riria.",
       "count": 22
@@ -447,11 +627,6 @@
       "count": 22
     },
     {
-      "artistJa": "中島美嘉",
-      "artistZh": "中島美嘉",
-      "count": 22
-    },
-    {
       "artistJa": "MYTH & ROID",
       "artistZh": "MYTH & ROID",
       "count": 21
@@ -459,6 +634,11 @@
     {
       "artistJa": "SPYAIR",
       "artistZh": "SPYAIR",
+      "count": 20
+    },
+    {
+      "artistJa": "ハチ",
+      "artistZh": "Hachi (米津玄師)",
       "count": 20
     },
     {
