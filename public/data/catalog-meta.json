@@ -1,25 +1,80 @@
 {
-  "totalSongs": 2432,
-  "generatedAt": "2026-12-13T07:21:54.471Z",
+  "totalSongs": 2816,
+  "generatedAt": "2026-12-13T07:47:53.166Z",
   "categoryCounts": {
-    "jpop": 1322,
-    "anime": 500,
-    "drama": 92,
-    "band": 1022,
-    "vocaloid": 201,
-    "vtuber_utaite": 187,
+    "jpop": 1585,
+    "anime": 669,
+    "drama": 118,
+    "band": 1168,
+    "vocaloid": 230,
+    "vtuber_utaite": 245,
     "citypop": 166
   },
   "artistPacks": [
     {
+      "artistJa": "ずっと真夜中でいいのに。",
+      "artistZh": "永遠是深夜有多好。",
+      "count": 55
+    },
+    {
       "artistJa": "米津玄師",
       "artistZh": "米津玄師",
-      "count": 35
+      "count": 38
     },
     {
       "artistJa": "ヨルシカ",
       "artistZh": "Yorushika 夜鹿",
+      "count": 38
+    },
+    {
+      "artistJa": "MyGO!!!!!",
+      "artistZh": "MyGO!!!!!",
+      "count": 38
+    },
+    {
+      "artistJa": "ロクデナシ",
+      "artistZh": "Rokudenashi",
+      "count": 38
+    },
+    {
+      "artistJa": "ナナヲアカリ",
+      "artistZh": "七尾明里",
+      "count": 38
+    },
+    {
+      "artistJa": "あたらよ",
+      "artistZh": "Atarayo",
+      "count": 38
+    },
+    {
+      "artistJa": "Uru",
+      "artistZh": "Uru",
+      "count": 38
+    },
+    {
+      "artistJa": "LiSA",
+      "artistZh": "LiSA",
+      "count": 38
+    },
+    {
+      "artistJa": "Eve",
+      "artistZh": "Eve",
+      "count": 38
+    },
+    {
+      "artistJa": "なとり",
+      "artistZh": "natori",
+      "count": 37
+    },
+    {
+      "artistJa": "KANA-BOON",
+      "artistZh": "KANA-BOON",
       "count": 35
+    },
+    {
+      "artistJa": "supercell",
+      "artistZh": "supercell",
+      "count": 34
     },
     {
       "artistJa": "Official髭男dism",
@@ -39,6 +94,11 @@
     {
       "artistJa": "宇多田ヒカル",
       "artistZh": "宇多田光",
+      "count": 31
+    },
+    {
+      "artistJa": "トゲナシトゲアリ",
+      "artistZh": "TOGENASHI TOGEARI (無刺有刺)",
       "count": 31
     },
     {
@@ -154,11 +214,6 @@
     {
       "artistJa": "SawanoHiroyuki[nZk]",
       "artistZh": "澤野弘之",
-      "count": 28
-    },
-    {
-      "artistJa": "トゲナシトゲアリ",
-      "artistZh": "TOGENASHI TOGEARI (無刺有刺)",
       "count": 28
     },
     {
@@ -302,6 +357,11 @@
       "count": 25
     },
     {
+      "artistJa": "tuki.",
+      "artistZh": "tuki.",
+      "count": 25
+    },
+    {
       "artistJa": "川崎鷹也",
       "artistZh": "川崎鷹也",
       "count": 25
@@ -379,6 +439,11 @@
     {
       "artistJa": "Tani Yuuki",
       "artistZh": "Tani Yuuki",
+      "count": 22
+    },
+    {
+      "artistJa": "美波",
+      "artistZh": "美波 (Minami)",
       "count": 22
     },
     {
