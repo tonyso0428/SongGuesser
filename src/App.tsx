@@ -24,9 +24,13 @@ import { AudioTestModal } from './components/AudioTestModal';
 import { GlobalVolumeBar } from './components/GlobalVolumeBar';
 
 const DEFAULT_SETTINGS: SingleGameSettings = {
-  languages: ['ja', 'yue'],
+  languages: ['ja', 'yue', 'zh'],
   scopeType: 'categories',
-  categories: [...CATEGORIES_BY_LANGUAGE.ja, ...CATEGORIES_BY_LANGUAGE.yue],
+  categories: [
+    ...CATEGORIES_BY_LANGUAGE.ja,
+    ...CATEGORIES_BY_LANGUAGE.yue,
+    ...CATEGORIES_BY_LANGUAGE.zh,
+  ],
   artists: [],
   artistDistractorMode: 'artist_only',
   yearMin: 1975,

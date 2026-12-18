@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-18T07:38:40.796Z",
-  "totalSongs": 6267,
+  "generatedAt": "2026-12-18T07:51:31.911Z",
+  "totalSongs": 10258,
   "languages": [
     {
       "language": "ja",
@@ -32,6 +32,21 @@
         "canto_ost": 38,
         "canto_ktv": 1329,
         "canto_classic": 309
+      }
+    },
+    {
+      "language": "zh",
+      "file": "/data/songs-zh.json",
+      "totalSongs": 3991,
+      "artistCount": 123,
+      "yearMin": 1980,
+      "yearMax": 2026,
+      "categoryCounts": {
+        "mando_new": 1006,
+        "mando_band": 861,
+        "mando_ost": 92,
+        "mando_ktv": 2537,
+        "mando_classic": 448
       }
     }
   ]
