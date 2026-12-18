@@ -1,5 +1,9 @@
-import { useEffect, useState } from 'react';
-import { ALL_CATEGORIES, type SingleGameSettings } from '../shared/types';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  CATEGORIES_BY_LANGUAGE,
+  type SingleGameSettings,
+  type SongLanguage,
+} from '../shared/types';
 import { getTaipeiDateKey } from '../shared/prng';
 import { useCatalog } from './hooks/useCatalog';
 import { useMultiplayerRoom } from './hooks/useMultiplayerRoom';
@@ -20,11 +24,12 @@ import { AudioTestModal } from './components/AudioTestModal';
 import { GlobalVolumeBar } from './components/GlobalVolumeBar';
 
 const DEFAULT_SETTINGS: SingleGameSettings = {
+  languages: ['ja', 'yue'],
   scopeType: 'categories',
-  categories: [...ALL_CATEGORIES],
+  categories: [...CATEGORIES_BY_LANGUAGE.ja, ...CATEGORIES_BY_LANGUAGE.yue],
   artists: [],
   artistDistractorMode: 'artist_only',
-  yearMin: 1990,
+  yearMin: 1975,
   yearMax: 2026,
   questionCount: 10,
   answerMode: 'choice',
@@ -36,10 +41,14 @@ const DEFAULT_SETTINGS: SingleGameSettings = {
 };
 
 export function App() {
-  const catalog = useCatalog();
   const mp = useMultiplayerRoom();
 
   const [settings, setSettings] = useState<SingleGameSettings>(DEFAULT_SETTINGS);
+  const activeLanguages: SongLanguage[] = useMemo(
+    () => (mp.roomState ? mp.roomState.settings.languages : settings.languages),
+    [mp.roomState?.settings.languages, settings.languages]
+  );
+  const catalog = useCatalog(activeLanguages);
   const [singleSession, setSingleSession] = useState<SingleSession | null>(null);
   const [isNewBest, setIsNewBest] = useState(false);
   const [homeError, setHomeError] = useState<string | null>(null);
@@ -117,6 +126,7 @@ export function App() {
             room={mp.roomState}
             playerId={mp.playerId}
             songs={catalog.songs}
+            catalogIndex={catalog.index}
             error={mp.error}
             onSetReady={mp.setReady}
             onUpdateSettings={mp.updateSettings}
@@ -209,6 +219,8 @@ export function App() {
         )
       ) : (
         <HomeSetup
+          catalogIndex={catalog.index}
+          loadingShard={catalog.loadingShard}
           songs={catalog.songs}
           categoryCounts={catalog.categoryCounts}
           artistPacks={catalog.artistPacks}

@@ -1,0 +1,38 @@
+{
+  "generatedAt": "2026-12-18T07:38:40.796Z",
+  "totalSongs": 6267,
+  "languages": [
+    {
+      "language": "ja",
+      "file": "/data/songs-ja.json",
+      "totalSongs": 3769,
+      "artistCount": 170,
+      "yearMin": 1991,
+      "yearMax": 2026,
+      "categoryCounts": {
+        "jpop": 2119,
+        "citypop": 219,
+        "anime": 829,
+        "band": 1502,
+        "vocaloid": 428,
+        "vtuber_utaite": 338,
+        "drama": 162
+      }
+    },
+    {
+      "language": "yue",
+      "file": "/data/songs-yue.json",
+      "totalSongs": 2498,
+      "artistCount": 93,
+      "yearMin": 1977,
+      "yearMax": 2026,
+      "categoryCounts": {
+        "canto_new": 860,
+        "canto_band": 444,
+        "canto_ost": 38,
+        "canto_ktv": 1329,
+        "canto_classic": 309
+      }
+    }
+  ]
+}

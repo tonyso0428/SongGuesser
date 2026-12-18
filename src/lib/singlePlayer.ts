@@ -1,13 +1,18 @@
-import type {
-  AnswerMode,
-  ChoiceOption,
-  OptionCount,
-  SingleGameSettings,
-  Song,
+import {
+  LANGUAGE_YEAR_FLOOR,
+  type AnswerMode,
+  type ChoiceOption,
+  type OptionCount,
+  type SingleGameSettings,
+  type Song,
+  type SongLanguage,
 } from '../../shared/types';
 import { createSeededRng, getTaipeiDateKey, pickDailySongs } from '../../shared/prng';
 import { calculateSingleScore, getClipDurationMultiplier } from '../../shared/scoring';
-import { orderDistractorCandidates, pickBalancedSongs } from '../../shared/distractors';
+import {
+  orderDistractorCandidates,
+  pickBalancedMultiLanguageSongs,
+} from '../../shared/distractors';
 
 const CLIP_LADDER = [0.5, 1, 3, 6, 12] as const;
 
@@ -66,8 +71,14 @@ export interface SingleSession {
 }
 
 export function filterSongsForSettings(songs: Song[], settings: SingleGameSettings): Song[] {
+  const activeLangs: SongLanguage[] = settings.languages?.length ? settings.languages : ['ja'];
+  const minFloor = Math.min(...activeLangs.map((l) => LANGUAGE_YEAR_FLOOR[l] ?? 1990));
+  const effectiveYearMin = Math.max(minFloor, settings.yearMin);
+
   return songs.filter((song) => {
-    if (song.year < Math.max(1990, settings.yearMin) || song.year > settings.yearMax) {
+    const lang = song.language ?? 'ja';
+    if (!activeLangs.includes(lang)) return false;
+    if (song.year < effectiveYearMin || song.year > settings.yearMax) {
       return false;
     }
     if (settings.answerMode === 'work' && !song.workTitleZh) {
@@ -176,17 +187,23 @@ export function createSingleSession(
   let selectedSongs: Song[];
 
   if (mode === 'daily') {
-    eligible = allSongs.filter((s) => s.year >= 1990);
+    const activeLangs: SongLanguage[] = settings.languages?.length ? settings.languages : ['ja'];
+    eligible = allSongs.filter((s) => activeLangs.includes(s.language ?? 'ja'));
     distractorPool = eligible;
     selectedSongs = pickDailySongs(eligible, effectiveDateKey!, 5);
   } else {
     eligible = filterSongsForSettings(allSongs, settings);
+    const activeLangs: SongLanguage[] = settings.languages?.length ? settings.languages : ['ja'];
+    const minFloor = Math.min(...activeLangs.map((l) => LANGUAGE_YEAR_FLOOR[l] ?? 1990));
+    const effectiveYearMin = Math.max(minFloor, settings.yearMin);
+
     // In artist mode: 'artist_only' restricts choices to selected artists; 'normal' uses full year/work pool
     distractorPool =
       settings.scopeType === 'artist' && settings.artistDistractorMode === 'normal'
         ? allSongs.filter(
             (s) =>
-              s.year >= Math.max(1990, settings.yearMin) &&
+              activeLangs.includes(s.language ?? 'ja') &&
+              s.year >= effectiveYearMin &&
               s.year <= settings.yearMax &&
               (settings.answerMode !== 'work' || Boolean(s.workTitleZh))
           )
@@ -197,7 +214,7 @@ export function createSingleSession(
       if (distinctWorks.size < Math.min(4, settings.optionCount)) {
         return {
           ok: false,
-          error: `目前篩選條件下僅有 ${distinctWorks.size} 部作品，至少需要 4 部作品才能開始「猜動畫／日劇名」。`,
+          error: `目前篩選條件下僅有 ${distinctWorks.size} 部作品，至少需要 4 部作品才能開始「猜作品名」。`,
         };
       }
     }
@@ -215,8 +232,14 @@ export function createSingleSession(
     }
     const targetCount = Math.min(settings.questionCount || 10, eligible.length);
     selectedSongs =
-      settings.scopeType === 'categories' && settings.categories.length >= 2
-        ? pickBalancedSongs(eligible, settings.categories, targetCount, rng)
+      settings.scopeType === 'categories'
+        ? pickBalancedMultiLanguageSongs(
+            eligible,
+            activeLangs,
+            settings.categories,
+            targetCount,
+            rng
+          )
         : shuffle(eligible, rng).slice(0, targetCount);
   }
 

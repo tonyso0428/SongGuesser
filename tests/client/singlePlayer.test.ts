@@ -36,6 +36,7 @@ function makeSong(overrides: Partial<Song> & { id: string }): Song {
 }
 
 const defaultSettings: SingleGameSettings = {
+  languages: ['ja'],
   scopeType: 'categories',
   categories: ['jpop', 'anime'],
   artists: [],
@@ -250,5 +251,51 @@ describe('src/lib/singlePlayer', () => {
         normalRes.session.rounds[0].choices.some((c) => c.value.startsWith('k-'))
       ).toBe(true);
     }
+  });
+
+  it('balances multi-language mix (ja + yue) and isolates same-language distractors', () => {
+    const songs: Song[] = [
+      ...Array.from({ length: 40 }, (_, i) =>
+        makeSong({
+          id: `ja-${i}`,
+          language: 'ja',
+          categories: ['jpop'],
+          vocalType: 'male_solo',
+          year: 2020,
+        })
+      ),
+      ...Array.from({ length: 10 }, (_, i) =>
+        makeSong({
+          id: `yue-${i}`,
+          language: 'yue',
+          categories: ['canto_classic'],
+          vocalType: 'male_solo',
+          year: 1985,
+        })
+      ),
+    ];
+
+    const res = createSingleSession(
+      songs,
+      {
+        ...defaultSettings,
+        languages: ['ja', 'yue'],
+        categories: ['jpop', 'canto_classic'],
+        yearMin: 1975,
+        questionCount: 10,
+      },
+      'classic'
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+
+    const jaCount = res.session.rounds.filter((r) => r.song.language === 'ja').length;
+    const yueCount = res.session.rounds.filter((r) => r.song.language === 'yue').length;
+    expect(jaCount).toBe(5);
+    expect(yueCount).toBe(5);
+
+    // Cantonese round choices must all be Cantonese (never mixed with Japanese!)
+    const yueRound = res.session.rounds.find((r) => r.song.language === 'yue')!;
+    expect(yueRound.choices.every((c) => c.value.startsWith('yue-'))).toBe(true);
   });
 });

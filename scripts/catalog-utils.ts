@@ -1,4 +1,4 @@
-import { ALL_CATEGORIES, type Song, type SongCategory } from '../shared/types';
+import { CATEGORIES_BY_LANGUAGE, type Song, type SongCategory } from '../shared/types';
 import { normalizeQuery } from '../shared/search';
 
 const EXCLUDED_PATTERNS = [
@@ -49,21 +49,16 @@ export function normalizeTrackKey(trackName: string, artistName: string): string
 export interface CatalogValidationResult {
   ok: boolean;
   errors: string[];
-  categoryCounts: Record<SongCategory, number>;
+  categoryCounts: Partial<Record<SongCategory, number>>;
   artistPackCount: number;
 }
 
 export function validateCatalog(songs: Song[]): CatalogValidationResult {
   const errors: string[] = [];
-  const categoryCounts: Record<SongCategory, number> = {
-    jpop: 0,
-    anime: 0,
-    drama: 0,
-    band: 0,
-    vocaloid: 0,
-    vtuber_utaite: 0,
-    citypop: 0,
-  };
+  const categoryCounts: Partial<Record<SongCategory, number>> = {};
+  for (const cat of CATEGORIES_BY_LANGUAGE.ja) {
+    categoryCounts[cat] = 0;
+  }
   const artistCounts = new Map<string, number>();
 
   for (const song of songs) {
@@ -74,15 +69,13 @@ export function validateCatalog(songs: Song[]): CatalogValidationResult {
       errors.push(`Song ${song.id} (${song.titleJa}) has invalid previewUrl`);
     }
     for (const cat of song.categories) {
-      if (cat in categoryCounts) {
-        categoryCounts[cat] += 1;
-      }
+      categoryCounts[cat] = (categoryCounts[cat] ?? 0) + 1;
     }
     artistCounts.set(song.artistJa, (artistCounts.get(song.artistJa) ?? 0) + 1);
   }
 
-  for (const cat of ALL_CATEGORIES) {
-    if (categoryCounts[cat] === 0) {
+  for (const cat of CATEGORIES_BY_LANGUAGE.ja) {
+    if ((categoryCounts[cat] ?? 0) === 0) {
       errors.push(`Category ${cat} has 0 songs`);
     }
   }

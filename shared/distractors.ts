@@ -1,4 +1,4 @@
-import type { Song, SongCategory } from './types';
+import type { Song, SongCategory, SongLanguage } from './types';
 
 function shuffleWithRng<T>(arr: T[], rng: () => number): T[] {
   const copy = [...arr];
@@ -9,9 +9,13 @@ function shuffleWithRng<T>(arr: T[], rng: () => number): T[] {
   return copy;
 }
 
+function getSongLang(s: Song): SongLanguage {
+  return s.language ?? 'ja';
+}
+
 /**
  * Draws `count` unique songs with balanced weight across `selectedCategories`.
- * Prevents huge categories (e.g. J-Pop 1300+) from drowning out smaller ones (e.g. Drama 90).
+ * Prevents huge categories from drowning out smaller ones.
  */
 export function pickBalancedSongs(
   eligible: Song[],
@@ -64,16 +68,74 @@ export function pickBalancedSongs(
   return shuffleWithRng(picked, rng);
 }
 
+/**
+ * Draws `count` unique songs balancing across BOTH `selectedLanguages` (outer tier)
+ * and `selectedCategories` (inner tier within each language).
+ */
+export function pickBalancedMultiLanguageSongs(
+  eligible: Song[],
+  selectedLanguages: SongLanguage[],
+  selectedCategories: SongCategory[],
+  count: number,
+  rng: () => number = Math.random
+): Song[] {
+  const target = Math.min(count, eligible.length);
+  if (target <= 0) return [];
+
+  const activeLangs = selectedLanguages.filter((lang) =>
+    eligible.some((s) => getSongLang(s) === lang)
+  );
+
+  if (activeLangs.length <= 1) {
+    return pickBalancedSongs(eligible, selectedCategories, target, rng);
+  }
+
+  // Distribute quota evenly across selected languages, then balance categories inside each
+  const shuffledLangs = shuffleWithRng(activeLangs, rng);
+  const baseQuota = Math.floor(target / shuffledLangs.length);
+  const remainder = target % shuffledLangs.length;
+
+  const picked: Song[] = [];
+  const usedIds = new Set<string>();
+
+  shuffledLangs.forEach((lang, idx) => {
+    const langQuota = baseQuota + (idx < remainder ? 1 : 0);
+    const langSongs = eligible.filter((s) => getSongLang(s) === lang);
+    const chosen = pickBalancedSongs(langSongs, selectedCategories, langQuota, rng);
+    for (const s of chosen) {
+      if (!usedIds.has(s.id)) {
+        usedIds.add(s.id);
+        picked.push(s);
+      }
+    }
+  });
+
+  // If a smaller language couldn't fill its quota, top up from remaining eligible songs
+  if (picked.length < target) {
+    const remaining = shuffleWithRng(
+      eligible.filter((s) => !usedIds.has(s.id)),
+      rng
+    );
+    for (const s of remaining) {
+      if (picked.length >= target) break;
+      picked.push(s);
+    }
+  }
+
+  return shuffleWithRng(picked, rng);
+}
+
 function sharesCategory(a: Song, b: Song): boolean {
   return a.categories.some((c) => b.categories.includes(c));
 }
 
 /**
- * Ranks candidate distractors into 4 tiers when smart=true:
- *   Tier 1: same vocalType AND shares at least one category (preferring distinct artist)
- *   Tier 2: same vocalType
- *   Tier 3: shares at least one category
- *   Tier 4: any remaining song in pool (graceful fallback)
+ * Ranks candidate distractors when smart=true:
+ *   Tier 1: SAME language + same vocalType + shares category (distinct artist preferred)
+ *   Tier 2: SAME language + same vocalType
+ *   Tier 3: SAME language + shares category
+ *   Tier 4: SAME language (any)
+ *   Tier 5: Cross-language fallback (only if same-language pool is too small)
  */
 export function orderDistractorCandidates(
   answer: Song,
@@ -86,28 +148,33 @@ export function orderDistractorCandidates(
     return shuffleWithRng(others, rng);
   }
 
+  const ansLang = getSongLang(answer);
   const tier1DiffArtist: Song[] = [];
   const tier1SameArtist: Song[] = [];
   const tier2: Song[] = [];
   const tier3: Song[] = [];
   const tier4: Song[] = [];
+  const tier5: Song[] = [];
 
   for (const s of others) {
+    const sameLang = getSongLang(s) === ansLang;
     const sameVocal = Boolean(answer.vocalType && s.vocalType && s.vocalType === answer.vocalType);
     const sameCat = sharesCategory(answer, s);
 
-    if (sameVocal && sameCat) {
+    if (sameLang && sameVocal && sameCat) {
       if (s.artistJa !== answer.artistJa) {
         tier1DiffArtist.push(s);
       } else {
         tier1SameArtist.push(s);
       }
-    } else if (sameVocal) {
+    } else if (sameLang && sameVocal) {
       tier2.push(s);
-    } else if (sameCat) {
+    } else if (sameLang && sameCat) {
       tier3.push(s);
-    } else {
+    } else if (sameLang) {
       tier4.push(s);
+    } else {
+      tier5.push(s);
     }
   }
 
@@ -117,5 +184,6 @@ export function orderDistractorCandidates(
     ...shuffleWithRng(tier2, rng),
     ...shuffleWithRng(tier3, rng),
     ...shuffleWithRng(tier4, rng),
+    ...shuffleWithRng(tier5, rng),
   ];
 }

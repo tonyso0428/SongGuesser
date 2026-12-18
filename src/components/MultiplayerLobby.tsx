@@ -1,11 +1,16 @@
 import { useMemo, useState } from 'react';
 import {
-  ALL_CATEGORIES,
+  ALL_LANGUAGES,
+  CATEGORIES_BY_LANGUAGE,
   CATEGORY_LABELS,
+  LANGUAGE_LABELS,
+  LANGUAGE_YEAR_FLOOR,
+  type CatalogIndex,
   type RoomPublicState,
   type RoomSettings,
   type Song,
   type SongCategory,
+  type SongLanguage,
 } from '../../shared/types';
 import type { ArtistPack } from '../hooks/useCatalog';
 import { sharedAudioController } from '../lib/audio';
@@ -14,6 +19,7 @@ interface MultiplayerLobbyProps {
   room: RoomPublicState;
   playerId: string;
   songs: Song[];
+  catalogIndex: CatalogIndex | null;
   error?: string | null;
   onSetReady: (ready: boolean) => void;
   onUpdateSettings: (patch: Partial<RoomSettings>) => void;
@@ -25,6 +31,7 @@ export function MultiplayerLobby({
   room,
   playerId,
   songs,
+  catalogIndex,
   error,
   onSetReady,
   onUpdateSettings,
@@ -37,10 +44,42 @@ export function MultiplayerLobby({
   const me = room.players.find((p) => p.id === playerId);
   const inviteUrl = `${window.location.origin}/?room=${room.code}`;
 
+  const activeLangs = room.settings.languages?.length ? room.settings.languages : (['ja'] as SongLanguage[]);
+  const minYearFloor = Math.min(...activeLangs.map((l) => LANGUAGE_YEAR_FLOOR[l] ?? 1990));
+  const visibleCategories = useMemo(() => {
+    const out: SongCategory[] = [];
+    for (const lang of activeLangs) out.push(...(CATEGORIES_BY_LANGUAGE[lang] ?? []));
+    return out;
+  }, [activeLangs]);
+
+  const toggleLanguage = (lang: SongLanguage) => {
+    if (!isHost) return;
+    const exists = activeLangs.includes(lang);
+    let nextLangs: SongLanguage[];
+    let nextCats = [...room.settings.categories];
+    if (exists) {
+      if (activeLangs.length <= 1) return;
+      nextLangs = activeLangs.filter((l) => l !== lang);
+      const removed = new Set(CATEGORIES_BY_LANGUAGE[lang] ?? []);
+      nextCats = nextCats.filter((c) => !removed.has(c));
+    } else {
+      nextLangs = [...activeLangs, lang];
+      nextCats = Array.from(new Set([...nextCats, ...(CATEGORIES_BY_LANGUAGE[lang] ?? [])]));
+    }
+    const nextFloor = Math.min(...nextLangs.map((l) => LANGUAGE_YEAR_FLOOR[l] ?? 1990));
+    onUpdateSettings({
+      languages: nextLangs,
+      categories: nextCats,
+      yearMin: Math.max(nextFloor, room.settings.yearMin),
+    });
+  };
+
   const dynamicArtists = useMemo(() => {
     const map = new Map<string, ArtistPack>();
+    const effectiveMin = Math.max(minYearFloor, room.settings.yearMin);
     for (const s of songs) {
-      if (s.year < Math.max(1990, room.settings.yearMin) || s.year > room.settings.yearMax) continue;
+      if (!activeLangs.includes(s.language ?? 'ja')) continue;
+      if (s.year < effectiveMin || s.year > room.settings.yearMax) continue;
       if (room.settings.answerMode === 'work' && !s.workTitleZh) continue;
       const cur = map.get(s.artistJa) ?? { artistJa: s.artistJa, artistZh: s.artistZh, count: 0 };
       cur.count += 1;
@@ -49,7 +88,7 @@ export function MultiplayerLobby({
     return Array.from(map.values()).sort(
       (a, b) => b.count - a.count || a.artistJa.localeCompare(b.artistJa)
     );
-  }, [songs, room.settings.yearMin, room.settings.yearMax, room.settings.answerMode]);
+  }, [songs, activeLangs, minYearFloor, room.settings.yearMin, room.settings.yearMax, room.settings.answerMode]);
 
   const filteredArtists = useMemo(() => {
     const q = artistQuery.trim().toLowerCase();
@@ -62,15 +101,17 @@ export function MultiplayerLobby({
   }, [dynamicArtists, artistQuery]);
 
   const eligibleCount = useMemo(() => {
+    const effectiveMin = Math.max(minYearFloor, room.settings.yearMin);
     return songs.filter((s) => {
-      if (s.year < Math.max(1990, room.settings.yearMin) || s.year > room.settings.yearMax) return false;
+      if (!activeLangs.includes(s.language ?? 'ja')) return false;
+      if (s.year < effectiveMin || s.year > room.settings.yearMax) return false;
       if (room.settings.answerMode === 'work' && !s.workTitleZh) return false;
       if (room.settings.scopeType === 'artist') {
         return room.settings.artists.includes(s.artistJa);
       }
       return s.categories.some((c) => room.settings.categories.includes(c));
     }).length;
-  }, [songs, room.settings]);
+  }, [songs, activeLangs, minYearFloor, room.settings]);
 
   const handleCopyInvite = async () => {
     try {
@@ -163,6 +204,27 @@ export function MultiplayerLobby({
             </span>
           </div>
 
+          <div className="chip-grid" style={{ marginTop: 10 }}>
+            {ALL_LANGUAGES.map((lang) => {
+              const meta = catalogIndex?.languages.find((l) => l.language === lang);
+              const available = Boolean(meta && meta.totalSongs > 0);
+              return (
+                <button
+                  key={lang}
+                  type="button"
+                  disabled={!isHost || !available}
+                  className={`chip ${activeLangs.includes(lang) ? 'active' : ''}`}
+                  onClick={() => toggleLanguage(lang)}
+                >
+                  <span>{LANGUAGE_LABELS[lang]}</span>
+                  <span className="chip-count">
+                    {available ? `${meta!.totalSongs.toLocaleString()} 首` : '即將上線'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           <div className="segmented-row" style={{ marginTop: 10 }}>
             <button
               type="button"
@@ -184,7 +246,7 @@ export function MultiplayerLobby({
 
           {room.settings.scopeType === 'categories' ? (
             <div className="chip-grid">
-              {ALL_CATEGORIES.map((cat) => (
+              {visibleCategories.map((cat) => (
                 <button
                   key={cat}
                   type="button"
@@ -333,15 +395,15 @@ export function MultiplayerLobby({
 
             <div>
               <span className="mini-label">
-                年代範圍：{room.settings.yearMin} – {room.settings.yearMax}
+                年代範圍：{Math.max(minYearFloor, room.settings.yearMin)} – {room.settings.yearMax}
               </span>
               <div className="year-inputs">
                 <input
                   type="range"
-                  min={1990}
+                  min={minYearFloor}
                   max={2026}
                   disabled={!isHost}
-                  value={room.settings.yearMin}
+                  value={Math.max(minYearFloor, room.settings.yearMin)}
                   onChange={(e) => {
                     const v = Number(e.target.value);
                     onUpdateSettings({ yearMin: Math.min(v, room.settings.yearMax) });
@@ -349,13 +411,13 @@ export function MultiplayerLobby({
                 />
                 <input
                   type="range"
-                  min={1990}
+                  min={minYearFloor}
                   max={2026}
                   disabled={!isHost}
                   value={room.settings.yearMax}
                   onChange={(e) => {
                     const v = Number(e.target.value);
-                    onUpdateSettings({ yearMax: Math.max(v, room.settings.yearMin) });
+                    onUpdateSettings({ yearMax: Math.max(v, Math.max(minYearFloor, room.settings.yearMin)) });
                   }}
                 />
               </div>

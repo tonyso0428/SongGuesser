@@ -97,7 +97,7 @@ describe('shared/search', () => {
   it('matches Romaji queries for kanji-titled classics in real songs.json', async () => {
     const fs = await import('node:fs/promises');
     const path = await import('node:path');
-    const raw = await fs.readFile(path.resolve(process.cwd(), 'public/data/songs.json'), 'utf-8');
+    const raw = await fs.readFile(path.resolve(process.cwd(), 'public/data/songs-ja.json'), 'utf-8');
     const realSongs = JSON.parse(raw) as Song[];
     const realIndex = buildSearchIndex(realSongs);
 

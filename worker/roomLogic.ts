@@ -1,5 +1,6 @@
 import {
-  ALL_CATEGORIES,
+  CATEGORIES_BY_LANGUAGE,
+  LANGUAGE_YEAR_FLOOR,
   type ChoiceOption,
   type PublicRoundPrompt,
   type RoomPlayer,
@@ -8,9 +9,13 @@ import {
   type RoundPhase,
   type RoundRevealData,
   type Song,
+  type SongLanguage,
 } from '../shared/types';
 import { calculateMultiplayerScore } from '../shared/scoring';
-import { orderDistractorCandidates, pickBalancedSongs } from '../shared/distractors';
+import {
+  orderDistractorCandidates,
+  pickBalancedMultiLanguageSongs,
+} from '../shared/distractors';
 
 const ROOM_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const MAX_PLAYERS = 12;
@@ -54,8 +59,9 @@ export class RoomEngine {
   private phase: RoundPhase = 'LOBBY';
   private hostId: string | null = null;
   private settings: RoomSettings = {
+    languages: ['ja'],
     scopeType: 'categories',
-    categories: [...ALL_CATEGORIES],
+    categories: [...CATEGORIES_BY_LANGUAGE.ja],
     artists: [],
     artistDistractorMode: 'artist_only',
     yearMin: 1990,
@@ -173,10 +179,13 @@ export class RoomEngine {
 
   updateSettings(playerId: string, patch: Partial<RoomSettings>): void {
     if (playerId !== this.hostId || this.phase !== 'LOBBY') return;
+    const nextLangs = patch.languages?.length ? patch.languages : this.settings.languages;
+    const minFloor = Math.min(...nextLangs.map((l) => LANGUAGE_YEAR_FLOOR[l] ?? 1990));
     this.settings = {
       ...this.settings,
       ...patch,
-      yearMin: Math.max(1990, patch.yearMin ?? this.settings.yearMin),
+      languages: nextLangs,
+      yearMin: Math.max(minFloor, patch.yearMin ?? this.settings.yearMin),
       yearMax: Math.min(2026, patch.yearMax ?? this.settings.yearMax),
     };
   }
@@ -242,8 +251,13 @@ export class RoomEngine {
       return { ok: false, error: '遊戲已經開始' };
     }
 
+    const activeLangs: SongLanguage[] = this.settings.languages?.length ? this.settings.languages : ['ja'];
+    const minFloor = Math.min(...activeLangs.map((l) => LANGUAGE_YEAR_FLOOR[l] ?? 1990));
+    const effectiveYearMin = Math.max(minFloor, this.settings.yearMin);
+
     const eligible = catalog.filter((song) => {
-      if (song.year < Math.max(1990, this.settings.yearMin) || song.year > this.settings.yearMax) {
+      if (!activeLangs.includes(song.language ?? 'ja')) return false;
+      if (song.year < effectiveYearMin || song.year > this.settings.yearMax) {
         return false;
       }
       if (this.settings.answerMode === 'work' && !song.workTitleZh) {
@@ -261,7 +275,8 @@ export class RoomEngine {
       this.settings.scopeType === 'artist' && this.settings.artistDistractorMode === 'normal'
         ? catalog.filter(
             (s) =>
-              s.year >= Math.max(1990, this.settings.yearMin) &&
+              activeLangs.includes(s.language ?? 'ja') &&
+              s.year >= effectiveYearMin &&
               s.year <= this.settings.yearMax &&
               (this.settings.answerMode !== 'work' || Boolean(s.workTitleZh))
           )
@@ -272,7 +287,7 @@ export class RoomEngine {
       if (distinctWorks.size < this.settings.optionCount) {
         return {
           ok: false,
-          error: `目前題池僅有 ${distinctWorks.size} 部作品，不足以開始「猜動畫／日劇名」`,
+          error: `目前題池僅有 ${distinctWorks.size} 部作品，不足以開始「猜作品名」`,
         };
       }
     }
@@ -292,8 +307,13 @@ export class RoomEngine {
 
     const targetCount = Math.min(this.settings.questionCount, eligible.length);
     const picked =
-      this.settings.scopeType === 'categories' && this.settings.categories.length >= 2
-        ? pickBalancedSongs(eligible, this.settings.categories, targetCount)
+      this.settings.scopeType === 'categories'
+        ? pickBalancedMultiLanguageSongs(
+            eligible,
+            activeLangs,
+            this.settings.categories,
+            targetCount
+          )
         : shuffle(eligible).slice(0, targetCount);
 
     this.rounds = picked.map((song) => ({

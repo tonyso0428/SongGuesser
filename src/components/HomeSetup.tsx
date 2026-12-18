@@ -1,10 +1,15 @@
 import { useMemo, useState } from 'react';
 import {
-  ALL_CATEGORIES,
+  ALL_LANGUAGES,
+  CATEGORIES_BY_LANGUAGE,
   CATEGORY_LABELS,
+  LANGUAGE_LABELS,
+  LANGUAGE_YEAR_FLOOR,
+  type CatalogIndex,
   type SingleGameSettings,
   type Song,
   type SongCategory,
+  type SongLanguage,
 } from '../../shared/types';
 import type { ArtistPack } from '../hooks/useCatalog';
 import { filterSongsForSettings } from '../lib/singlePlayer';
@@ -12,6 +17,8 @@ import { getTaipeiDateKey } from '../../shared/prng';
 import { getDailyCompletion, getPersonalBest } from '../lib/storage';
 
 interface HomeSetupProps {
+  catalogIndex: CatalogIndex | null;
+  loadingShard: boolean;
   songs: Song[];
   categoryCounts: Record<SongCategory, number>;
   artistPacks: ArtistPack[];
@@ -28,9 +35,10 @@ interface HomeSetupProps {
 }
 
 export function HomeSetup({
+  catalogIndex,
+  loadingShard,
   songs,
   categoryCounts,
-  artistPacks,
   allArtists,
   settings,
   onChangeSettings,
@@ -67,11 +75,50 @@ export function HomeSetup({
         ? eligibleCount >= 1
         : eligibleCount >= 4;
 
-  // Dynamic artist list & exact song counts under current year/work filters (shows ALL artists, never hides any!)
+  const minYearFloor = useMemo(() => {
+    const langs = settings.languages.length ? settings.languages : (['ja'] as SongLanguage[]);
+    return Math.min(...langs.map((l) => LANGUAGE_YEAR_FLOOR[l] ?? 1990));
+  }, [settings.languages]);
+
+  const visibleCategories = useMemo(() => {
+    const out: SongCategory[] = [];
+    for (const lang of settings.languages) {
+      out.push(...(CATEGORIES_BY_LANGUAGE[lang] ?? []));
+    }
+    return out;
+  }, [settings.languages]);
+
+  const toggleLanguage = (lang: SongLanguage) => {
+    const exists = settings.languages.includes(lang);
+    let nextLangs: SongLanguage[];
+    let nextCats = [...settings.categories];
+
+    if (exists) {
+      if (settings.languages.length <= 1) return; // Always keep at least 1 language
+      nextLangs = settings.languages.filter((l) => l !== lang);
+      const removedCats = new Set(CATEGORIES_BY_LANGUAGE[lang] ?? []);
+      nextCats = nextCats.filter((c) => !removedCats.has(c));
+    } else {
+      nextLangs = [...settings.languages, lang];
+      nextCats = Array.from(new Set([...nextCats, ...(CATEGORIES_BY_LANGUAGE[lang] ?? [])]));
+    }
+
+    const nextFloor = Math.min(...nextLangs.map((l) => LANGUAGE_YEAR_FLOOR[l] ?? 1990));
+    onChangeSettings({
+      ...settings,
+      languages: nextLangs,
+      categories: nextCats,
+      yearMin: Math.max(nextFloor, Math.min(settings.yearMin, nextFloor === 1975 ? 1975 : settings.yearMin)),
+    });
+  };
+
+  // Dynamic artist list & exact song counts under current language/year/work filters (shows ALL artists!)
   const dynamicArtists = useMemo(() => {
     const map = new Map<string, ArtistPack>();
+    const effectiveMin = Math.max(minYearFloor, settings.yearMin);
     for (const s of songs) {
-      if (s.year < Math.max(1990, settings.yearMin) || s.year > settings.yearMax) continue;
+      if (!settings.languages.includes(s.language ?? 'ja')) continue;
+      if (s.year < effectiveMin || s.year > settings.yearMax) continue;
       if (settings.answerMode === 'work' && !s.workTitleZh) continue;
       const cur = map.get(s.artistJa) ?? {
         artistJa: s.artistJa,
@@ -82,7 +129,7 @@ export function HomeSetup({
       map.set(s.artistJa, cur);
     }
     return Array.from(map.values()).sort((a, b) => b.count - a.count || a.artistJa.localeCompare(b.artistJa));
-  }, [songs, settings.yearMin, settings.yearMax, settings.answerMode]);
+  }, [songs, settings.languages, minYearFloor, settings.yearMin, settings.yearMax, settings.answerMode]);
 
   const filteredArtists = useMemo(() => {
     const q = artistQuery.trim().toLowerCase();
@@ -126,12 +173,14 @@ export function HomeSetup({
               <span>音感</span>
               <span className="brand-accent">日和</span>
             </h1>
-            <p className="brand-sub">聽一小段旋律，猜出是哪首日語金曲（1990 至今）</p>
+            <p className="brand-sub">多語金曲猜歌站 · 日語 / 粵語 / 華語自由混抽</p>
           </div>
         </div>
         <div className="header-stats">
-          <span className="stat-pill">收錄 {songs.length.toLocaleString()} 首</span>
-          <span className="stat-pill">{allArtists.length} 位歌手</span>
+          <span className="stat-pill">
+            全庫 {(catalogIndex?.totalSongs || songs.length).toLocaleString()} 首
+          </span>
+          <span className="stat-pill">已載入 {allArtists.length} 位歌手</span>
           {personalBest > 0 && <span className="stat-pill gold">最佳 {personalBest} 分</span>}
         </div>
       </header>
@@ -284,11 +333,33 @@ export function HomeSetup({
           ) : (
             <>
               <div className="section-head-row">
-                <h2 className="section-label">2. 出題範圍</h2>
+                <h2 className="section-label">2. 選擇語言與出題範圍</h2>
                 <span className={`pool-badge ${!canStartClassic ? 'warn' : ''}`}>
-                  符合條件：{eligibleCount} 首
-                  {settings.answerMode === 'work' ? `（${distinctWorkCount} 部作品）` : ''}
+                  {loadingShard ? '載入曲庫中…' : `符合條件：${eligibleCount} 首`}
+                  {!loadingShard && settings.answerMode === 'work' ? `（${distinctWorkCount} 部作品）` : ''}
                 </span>
+              </div>
+
+              <div className="chip-grid" style={{ marginBottom: 12 }}>
+                {ALL_LANGUAGES.map((lang) => {
+                  const meta = catalogIndex?.languages.find((l) => l.language === lang);
+                  const available = Boolean(meta && meta.totalSongs > 0);
+                  const selected = settings.languages.includes(lang);
+                  return (
+                    <button
+                      key={lang}
+                      type="button"
+                      disabled={!available}
+                      className={`chip ${selected ? 'active' : ''}`}
+                      onClick={() => toggleLanguage(lang)}
+                    >
+                      <span>{LANGUAGE_LABELS[lang]}</span>
+                      <span className="chip-count">
+                        {available ? `${meta!.totalSongs.toLocaleString()} 首` : '即將上線'}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="segmented-row">
@@ -310,7 +381,7 @@ export function HomeSetup({
 
               {settings.scopeType === 'categories' ? (
                 <div className="chip-grid">
-                  {ALL_CATEGORIES.map((cat) => {
+                  {visibleCategories.map((cat) => {
                     const checked = settings.categories.includes(cat);
                     return (
                       <button
@@ -320,7 +391,7 @@ export function HomeSetup({
                         onClick={() => toggleCategory(cat)}
                       >
                         <span>{CATEGORY_LABELS[cat]}</span>
-                        <span className="chip-count">{categoryCounts[cat]}</span>
+                        <span className="chip-count">{categoryCounts[cat] ?? 0}</span>
                       </button>
                     );
                   })}
@@ -452,14 +523,14 @@ export function HomeSetup({
 
                 <div>
                   <span className="mini-label">
-                    年代範圍：{settings.yearMin} – {settings.yearMax}
+                    年代範圍：{Math.max(minYearFloor, settings.yearMin)} – {settings.yearMax}
                   </span>
                   <div className="year-inputs">
                     <input
                       type="range"
-                      min={1990}
+                      min={minYearFloor}
                       max={2026}
-                      value={settings.yearMin}
+                      value={Math.max(minYearFloor, settings.yearMin)}
                       onChange={(e) => {
                         const v = Number(e.target.value);
                         onChangeSettings({
@@ -470,14 +541,14 @@ export function HomeSetup({
                     />
                     <input
                       type="range"
-                      min={1990}
+                      min={minYearFloor}
                       max={2026}
                       value={settings.yearMax}
                       onChange={(e) => {
                         const v = Number(e.target.value);
                         onChangeSettings({
                           ...settings,
-                          yearMax: Math.max(v, settings.yearMin),
+                          yearMax: Math.max(v, Math.max(minYearFloor, settings.yearMin)),
                         });
                       }}
                     />

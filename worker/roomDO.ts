@@ -1,11 +1,11 @@
-import type { ClientMessage, ServerMessage, Song } from '../shared/types';
+import type { ClientMessage, ServerMessage, Song, SongLanguage } from '../shared/types';
 import { RoomEngine } from './roomLogic';
 import type { Env } from './index';
 
 export class RoomDO {
   private engine: RoomEngine | null = null;
   private sockets = new Map<WebSocket, string>();
-  private cachedCatalog: Song[] | null = null;
+  private shardCache = new Map<SongLanguage, Song[]>();
 
   constructor(private ctx: DurableObjectState, private env: Env) {}
 
@@ -46,14 +46,26 @@ export class RoomDO {
     }
   }
 
-  private async loadCatalog(origin: string): Promise<Song[]> {
-    if (this.cachedCatalog) return this.cachedCatalog;
-    const res = await this.env.ASSETS.fetch(new Request(`${origin}/data/songs.json`));
-    if (!res.ok) {
-      throw new Error('無法載入伺服器曲庫');
+  private async loadCatalog(origin: string, languages: SongLanguage[]): Promise<Song[]> {
+    const langs: SongLanguage[] = languages.length ? languages : ['ja'];
+    const combined: Song[] = [];
+    for (const lang of langs) {
+      let shard = this.shardCache.get(lang);
+      if (!shard) {
+        let res = await this.env.ASSETS.fetch(new Request(`${origin}/data/songs-${lang}.json`));
+        if (!res.ok && lang === 'ja') {
+          res = await this.env.ASSETS.fetch(new Request(`${origin}/data/songs.json`));
+        }
+        if (res.ok) {
+          shard = ((await res.json()) as Song[]).map((s) => ({ ...s, language: s.language ?? lang }));
+          this.shardCache.set(lang, shard);
+        } else {
+          shard = [];
+        }
+      }
+      combined.push(...shard);
     }
-    this.cachedCatalog = (await res.json()) as Song[];
-    return this.cachedCatalog;
+    return combined;
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -153,8 +165,9 @@ export class RoomDO {
 
     if (msg.type === 'start_game') {
       try {
-        const catalog = await this.loadCatalog(origin);
-        const res = this.engine.startGame(playerId, catalog, now);
+        const snapshot = this.engine.getPublicSnapshot(now);
+        const catalog = await this.loadCatalog(origin, snapshot.settings.languages);
+        const res = this.engine.startGame(playerId, catalog, Date.now());
         if (!res.ok) {
           this.send(ws, { type: 'error', message: res.error });
           return;

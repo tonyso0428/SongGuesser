@@ -1,13 +1,43 @@
+export type SongLanguage = 'ja' | 'yue' | 'zh';
+
+export const ALL_LANGUAGES: SongLanguage[] = ['ja', 'yue', 'zh'];
+
+export const LANGUAGE_LABELS: Record<SongLanguage, string> = {
+  ja: '🇯🇵 日語',
+  yue: '🇭🇰 粵語',
+  zh: '🇹🇼 華語',
+};
+
+export const LANGUAGE_YEAR_FLOOR: Record<SongLanguage, number> = {
+  ja: 1990,
+  yue: 1975,
+  zh: 1980,
+};
+
 export type SongCategory =
+  // Japanese
   | 'jpop'
   | 'anime'
   | 'drama'
   | 'band'
   | 'vocaloid'
   | 'vtuber_utaite'
-  | 'citypop';
+  | 'citypop'
+  // Cantonese
+  | 'canto_classic'
+  | 'canto_ktv'
+  | 'canto_band'
+  | 'canto_ost'
+  | 'canto_new'
+  // Mandarin
+  | 'mando_classic'
+  | 'mando_ktv'
+  | 'mando_band'
+  | 'mando_ost'
+  | 'mando_new';
 
 export const CATEGORY_LABELS: Record<SongCategory, string> = {
+  // Japanese
   jpop: 'J-Pop 熱門流行',
   anime: '動畫 OP / ED',
   drama: '日劇・日影主題曲',
@@ -15,16 +45,30 @@ export const CATEGORY_LABELS: Record<SongCategory, string> = {
   vocaloid: 'Vocaloid / ボカロ',
   vtuber_utaite: 'VTuber / 唱見',
   citypop: 'City Pop (1990+)',
+  // Cantonese
+  canto_classic: '80–90s 粵語殿堂',
+  canto_ktv: '千禧粵語 K 歌',
+  canto_band: '香港樂隊 / 組合',
+  canto_ost: '港劇・港片 OST',
+  canto_new: '新生代粵語 (2020+)',
+  // Mandarin
+  mando_classic: '經典華語 (80–90s)',
+  mando_ktv: '千禧華語 K 歌',
+  mando_band: '華語樂團 / 獨立',
+  mando_ost: '偶像劇・電影 OST',
+  mando_new: '華語串流新世代',
+};
+
+export const CATEGORIES_BY_LANGUAGE: Record<SongLanguage, SongCategory[]> = {
+  ja: ['jpop', 'anime', 'drama', 'band', 'vocaloid', 'vtuber_utaite', 'citypop'],
+  yue: ['canto_classic', 'canto_ktv', 'canto_band', 'canto_ost', 'canto_new'],
+  zh: ['mando_classic', 'mando_ktv', 'mando_band', 'mando_ost', 'mando_new'],
 };
 
 export const ALL_CATEGORIES: SongCategory[] = [
-  'jpop',
-  'anime',
-  'drama',
-  'band',
-  'vocaloid',
-  'vtuber_utaite',
-  'citypop',
+  ...CATEGORIES_BY_LANGUAGE.ja,
+  ...CATEGORIES_BY_LANGUAGE.yue,
+  ...CATEGORIES_BY_LANGUAGE.zh,
 ];
 
 export type WorkType = 'anime' | 'drama' | 'movie' | null;
@@ -41,6 +85,7 @@ export type VocalType =
 export interface Song {
   id: string;
   itunesTrackId: number;
+  language?: SongLanguage;
   titleJa: string;
   titleZh: string | null;
   titleRomaji: string;
@@ -60,12 +105,29 @@ export interface Song {
   difficulty: 1 | 2 | 3;
 }
 
+export interface CatalogLanguageSummary {
+  language: SongLanguage;
+  file: string;
+  totalSongs: number;
+  artistCount: number;
+  yearMin: number;
+  yearMax: number;
+  categoryCounts: Partial<Record<SongCategory, number>>;
+}
+
+export interface CatalogIndex {
+  generatedAt: string;
+  totalSongs: number;
+  languages: CatalogLanguageSummary[];
+}
+
 export type AnswerMode = 'choice' | 'typing' | 'work';
 export type ClipPosition = 'random' | 'chorus';
 export type OptionCount = 4 | 6 | 9;
 export type ArtistDistractorMode = 'artist_only' | 'normal';
 
 export interface SingleGameSettings {
+  languages: SongLanguage[];
   scopeType: 'categories' | 'artist';
   categories: SongCategory[];
   artists: string[];
@@ -82,6 +144,7 @@ export interface SingleGameSettings {
 }
 
 export interface RoomSettings {
+  languages: SongLanguage[];
   scopeType: 'categories' | 'artist';
   categories: SongCategory[];
   artists: string[];
