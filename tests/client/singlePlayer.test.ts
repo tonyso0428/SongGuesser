@@ -11,6 +11,7 @@ import {
   usePowerUp,
 } from '../../src/lib/singlePlayer';
 import { createSeededRng } from '../../shared/prng';
+import { createCooldownState, recordPlayedSongs } from '../../shared/cooldown';
 
 function makeSong(overrides: Partial<Song> & { id: string }): Song {
   return {
@@ -337,5 +338,127 @@ describe('src/lib/singlePlayer', () => {
     });
     expect(workFiltered).toHaveLength(4);
     expect(workFiltered.every((s) => s.workOnly)).toBe(true);
+  });
+
+  it('avoids repeating cooled-down songs in classic mode while leaving daily mode deterministic', () => {
+    const songs = Array.from({ length: 30 }, (_, i) =>
+      makeSong({ id: `cd-${i + 1}`, categories: ['jpop'] })
+    );
+    const playedIds = songs.slice(0, 10).map((s) => s.id);
+    const cooldownState = recordPlayedSongs(createCooldownState(), playedIds);
+    const playedSet = new Set(playedIds);
+
+    const classicRes = createSingleSession(
+      songs,
+      { ...defaultSettings, categories: ['jpop'], questionCount: 10 },
+      'classic',
+      undefined,
+      cooldownState,
+      'classic-seed-1'
+    );
+    expect(classicRes.ok).toBe(true);
+    if (!classicRes.ok) return;
+    for (const r of classicRes.session.rounds) {
+      expect(playedSet.has(r.song.id)).toBe(false);
+    }
+
+    // Daily mode must ignore cooldownState completely
+    const dailyNoCd = createSingleSession(songs, defaultSettings, 'daily', '2026-12-19');
+    const dailyWithCd = createSingleSession(
+      songs,
+      defaultSettings,
+      'daily',
+      '2026-12-19',
+      cooldownState
+    );
+    expect(dailyNoCd.ok && dailyWithCd.ok).toBe(true);
+    if (!dailyNoCd.ok || !dailyWithCd.ok) return;
+    expect(dailyWithCd.session.rounds.map((r) => r.song.id)).toEqual(
+      dailyNoCd.session.rounds.map((r) => r.song.id)
+    );
+  });
+
+  it('prefers non-cooldown songs when using swap_song power-up', () => {
+    const songs = Array.from({ length: 15 }, (_, i) =>
+      makeSong({ id: `sw-${i + 1}`, categories: ['jpop'] })
+    );
+    const res = createSingleSession(
+      songs,
+      { ...defaultSettings, categories: ['jpop'], questionCount: 10 },
+      'classic',
+      undefined,
+      createCooldownState(),
+      'swap-seed'
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+
+    const sessionIds = new Set(res.session.rounds.map((r) => r.song.id));
+    const unused = songs.filter((s) => !sessionIds.has(s.id));
+    expect(unused).toHaveLength(5);
+
+    // Put 4 of the 5 unused songs into cooldown; leave only unused[4] fresh
+    const cd = recordPlayedSongs(
+      createCooldownState(),
+      unused.slice(0, 4).map((s) => s.id)
+    );
+    const swapped = usePowerUp(res.session, 'swap_song', cd);
+    expect(swapped.rounds[0].song.id).toBe(unused[4].id);
+  });
+
+  it('preserves classic cooldown across category switches', () => {
+    const jpop = Array.from({ length: 30 }, (_, i) =>
+      makeSong({ id: `jp-${i + 1}`, categories: ['jpop'] })
+    );
+    const anime = Array.from({ length: 12 }, (_, i) =>
+      makeSong({ id: `an-${i + 1}`, categories: ['anime'] })
+    );
+    const catalog = [...jpop, ...anime];
+
+    let cd = createCooldownState();
+    const g1 = createSingleSession(
+      catalog,
+      { ...defaultSettings, categories: ['jpop'], questionCount: 10 },
+      'classic',
+      undefined,
+      cd,
+      'g1'
+    );
+    expect(g1.ok).toBe(true);
+    if (!g1.ok) return;
+    const g1Ids = g1.session.rounds.map((r) => r.song.id);
+    cd = recordPlayedSongs(cd, g1Ids);
+
+    // Switch to anime
+    const g2 = createSingleSession(
+      catalog,
+      { ...defaultSettings, categories: ['anime'], questionCount: 10 },
+      'classic',
+      undefined,
+      cd,
+      'g2'
+    );
+    expect(g2.ok).toBe(true);
+    if (!g2.ok) return;
+    cd = recordPlayedSongs(
+      cd,
+      g2.session.rounds.map((r) => r.song.id)
+    );
+
+    // Switch back to jpop -> g1 songs must still be excluded
+    const g3 = createSingleSession(
+      catalog,
+      { ...defaultSettings, categories: ['jpop'], questionCount: 10 },
+      'classic',
+      undefined,
+      cd,
+      'g3'
+    );
+    expect(g3.ok).toBe(true);
+    if (!g3.ok) return;
+    const g1Set = new Set(g1Ids);
+    for (const r of g3.session.rounds) {
+      expect(g1Set.has(r.song.id)).toBe(false);
+    }
   });
 });

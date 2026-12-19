@@ -9,10 +9,13 @@ import {
 } from '../../shared/types';
 import { createSeededRng, getTaipeiDateKey, pickDailySongs } from '../../shared/prng';
 import { calculateSingleScore, getClipDurationMultiplier } from '../../shared/scoring';
+import { orderDistractorCandidates } from '../../shared/distractors';
 import {
-  orderDistractorCandidates,
-  pickBalancedMultiLanguageSongs,
-} from '../../shared/distractors';
+  createCooldownState,
+  pickReplacementWithCooldown,
+  pickSongsWithCooldown,
+  type CooldownState,
+} from '../../shared/cooldown';
 
 const CLIP_LADDER = [0.5, 1, 3, 6, 12] as const;
 
@@ -176,13 +179,15 @@ export function createSingleSession(
   allSongs: Song[],
   settings: SingleGameSettings,
   mode: 'classic' | 'daily',
-  dateKey?: string
+  dateKey?: string,
+  cooldownState?: CooldownState,
+  rngSeed?: string
 ): { ok: true; session: SingleSession } | { ok: false; error: string } {
   const effectiveDateKey = mode === 'daily' ? dateKey ?? getTaipeiDateKey() : undefined;
   const rng =
     mode === 'daily'
       ? createSeededRng(`daily-session-${effectiveDateKey}`)
-      : Math.random;
+      : createSeededRng(rngSeed ?? `classic-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
   let eligible: Song[];
   let distractorPool: Song[];
@@ -233,16 +238,15 @@ export function createSingleSession(
       };
     }
     const targetCount = Math.min(settings.questionCount || 10, eligible.length);
-    selectedSongs =
-      settings.scopeType === 'categories'
-        ? pickBalancedMultiLanguageSongs(
-            eligible,
-            activeLangs,
-            settings.categories,
-            targetCount,
-            rng
-          )
-        : shuffle(eligible, rng).slice(0, targetCount);
+    selectedSongs = pickSongsWithCooldown({
+      eligible,
+      targetCount,
+      scopeType: settings.scopeType,
+      activeLangs,
+      categories: settings.categories,
+      cooldownState: cooldownState ?? createCooldownState(),
+      rng,
+    });
   }
 
   const effectiveSettings: SingleGameSettings =
@@ -318,7 +322,11 @@ export function extendClip(session: SingleSession): SingleSession {
   };
 }
 
-export function usePowerUp(session: SingleSession, type: PowerUpType): SingleSession {
+export function usePowerUp(
+  session: SingleSession,
+  type: PowerUpType,
+  cooldownState?: CooldownState
+): SingleSession {
   if (session.phase !== 'playing' || session.powerUps[type] <= 0) return session;
   const round = session.rounds[session.currentIndex];
   if (!round) return session;
@@ -365,9 +373,13 @@ export function usePowerUp(session: SingleSession, type: PowerUpType): SingleSes
 
   if (type === 'swap_song') {
     const usedIds = new Set(session.rounds.map((r) => r.song.id));
-    const unused = session.pool.filter((s) => !usedIds.has(s.id));
-    if (unused.length === 0) return session;
-    const replacement = unused[Math.floor(Math.random() * unused.length)];
+    const replacement = pickReplacementWithCooldown(
+      session.pool,
+      usedIds,
+      cooldownState ?? createCooldownState(),
+      Math.random
+    );
+    if (!replacement) return session;
     const newRound: SingleRound = {
       song: replacement,
       startOffset: pickStartOffset(session.settings.clipPosition, Math.random),

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SearchIndexEntry } from '../../shared/search';
+import type { CooldownState } from '../../shared/cooldown';
 import type { Song } from '../../shared/types';
 import { sharedAudioController } from '../lib/audio';
 import {
@@ -18,6 +19,7 @@ import { AutocompleteInput } from './AutocompleteInput';
 interface SingleGameViewProps {
   session: SingleSession;
   searchIndex: SearchIndexEntry[];
+  cooldownState?: CooldownState;
   onUpdateSession: (next: SingleSession) => void;
   onExit: () => void;
 }
@@ -25,6 +27,7 @@ interface SingleGameViewProps {
 export function SingleGameView({
   session,
   searchIndex,
+  cooldownState,
   onUpdateSession,
   onExit,
 }: SingleGameViewProps) {
@@ -150,7 +153,7 @@ export function SingleGameView({
   };
 
   const handlePowerUp = (type: PowerUpType) => {
-    const next = usePowerUp(session, type);
+    const next = usePowerUp(session, type, cooldownState);
     onUpdateSession(next);
     if (type === 'free_extend') {
       playCurrent(next.currentClipDurationSec);

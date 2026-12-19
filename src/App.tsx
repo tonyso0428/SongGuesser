@@ -1,18 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CATEGORIES_BY_LANGUAGE,
   type SingleGameSettings,
   type SongLanguage,
 } from '../shared/types';
 import { getTaipeiDateKey } from '../shared/prng';
+import { recordPlayedSongs, type CooldownState } from '../shared/cooldown';
 import { useCatalog } from './hooks/useCatalog';
 import { useMultiplayerRoom } from './hooks/useMultiplayerRoom';
 import { createSingleSession, type SingleSession } from './lib/singlePlayer';
 import {
   getSavedNickname,
+  getSingleCooldownState,
   saveDailyCompletion,
   saveNickname,
   savePersonalBest,
+  saveSingleCooldownState,
 } from './lib/storage';
 import { sharedAudioController } from './lib/audio';
 import { HomeSetup } from './components/HomeSetup';
@@ -54,6 +57,8 @@ export function App() {
   );
   const catalog = useCatalog(activeLanguages);
   const [singleSession, setSingleSession] = useState<SingleSession | null>(null);
+  const singleCooldownRef = useRef<CooldownState>(getSingleCooldownState());
+  const lastRecordedRoundKeyRef = useRef<string | null>(null);
   const [isNewBest, setIsNewBest] = useState(false);
   const [homeError, setHomeError] = useState<string | null>(null);
   const [showAudioTest, setShowAudioTest] = useState(false);
@@ -80,6 +85,29 @@ export function App() {
     }
   }, [singleSession?.phase]);
 
+  // Record each actually-played classic song into persistent cooldown (never reset on settings change)
+  const currentClassicSongId =
+    singleSession?.mode === 'classic'
+      ? singleSession.rounds[singleSession.currentIndex]?.song.id ?? null
+      : null;
+  const currentClassicRoundKey =
+    singleSession?.mode === 'classic' && currentClassicSongId
+      ? `${singleSession.currentIndex}:${currentClassicSongId}`
+      : null;
+
+  useEffect(() => {
+    if (!currentClassicSongId || !currentClassicRoundKey) {
+      lastRecordedRoundKeyRef.current = null;
+      return;
+    }
+    if (lastRecordedRoundKeyRef.current === currentClassicRoundKey) return;
+    lastRecordedRoundKeyRef.current = currentClassicRoundKey;
+    singleCooldownRef.current = recordPlayedSongs(singleCooldownRef.current, [
+      currentClassicSongId,
+    ]);
+    saveSingleCooldownState(singleCooldownRef.current);
+  }, [currentClassicSongId, currentClassicRoundKey]);
+
   const startSingle = async (mode: 'classic' | 'daily') => {
     setHomeError(null);
     await sharedAudioController.unlock();
@@ -87,7 +115,8 @@ export function App() {
       catalog.songs,
       settings,
       mode,
-      mode === 'daily' ? getTaipeiDateKey() : undefined
+      mode === 'daily' ? getTaipeiDateKey() : undefined,
+      mode === 'classic' ? singleCooldownRef.current : undefined
     );
     if (!res.ok) {
       setHomeError(res.error);
@@ -214,6 +243,7 @@ export function App() {
           <SingleGameView
             session={singleSession}
             searchIndex={catalog.searchIndex}
+            cooldownState={singleCooldownRef.current}
             onUpdateSession={setSingleSession}
             onExit={() => {
               sharedAudioController.stop();

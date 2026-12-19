@@ -1,8 +1,11 @@
+import { createCooldownState, type CooldownState } from '../../shared/cooldown';
+
 const KEYS = {
   nickname: 'jp_song_guesser_nickname',
   bestScore: 'jp_song_guesser_best_score',
   dailyPrefix: 'jp_song_guesser_daily_',
   playerId: 'jp_song_guesser_player_id',
+  cooldown: 'jp_song_guesser_cooldown_v1',
 };
 
 export interface DailyCompletionRecord {
@@ -76,5 +79,30 @@ export function getOrCreateSessionPlayerId(): string {
     return generated;
   } catch {
     return `p-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+export function getSingleCooldownState(): CooldownState {
+  try {
+    const raw = localStorage.getItem(KEYS.cooldown);
+    if (!raw) return createCooldownState();
+    const parsed = JSON.parse(raw) as Partial<CooldownState>;
+    if (typeof parsed.seq === 'number' && parsed.lastPlayedSeq && typeof parsed.lastPlayedSeq === 'object') {
+      return {
+        seq: parsed.seq,
+        lastPlayedSeq: { ...parsed.lastPlayedSeq },
+      };
+    }
+    return createCooldownState();
+  } catch {
+    return createCooldownState();
+  }
+}
+
+export function saveSingleCooldownState(state: CooldownState): void {
+  try {
+    localStorage.setItem(KEYS.cooldown, JSON.stringify(state));
+  } catch {
+    // ignore storage errors
   }
 }

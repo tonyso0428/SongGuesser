@@ -14,6 +14,7 @@ import {
 } from '../../shared/types';
 import type { ArtistPack } from '../hooks/useCatalog';
 import { sharedAudioController } from '../lib/audio';
+import { computeCooldownWindow } from '../../shared/cooldown';
 
 interface MultiplayerLobbyProps {
   room: RoomPublicState;
@@ -211,6 +212,10 @@ export function MultiplayerLobby({
               符合條件：{eligibleCount} 首
             </span>
           </div>
+          <p className="muted-sm" style={{ margin: '6px 0 0' }}>
+            🎲 智慧防重複：本房已播 {room.roomPlayedCount ?? 0} 首 · 目前歌池冷卻{' '}
+            {computeCooldownWindow(eligibleCount)} 首（切換主題不重置）
+          </p>
 
           <div className="chip-grid" style={{ marginTop: 10 }}>
             {ALL_LANGUAGES.map((lang) => {
