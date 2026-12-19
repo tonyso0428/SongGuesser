@@ -5,6 +5,7 @@ import {
   type SongCategory,
   type SongLanguage,
 } from '../../shared/types';
+import { LangFlag } from './LangFlag';
 
 export interface PresetRulePatch {
   languages: SongLanguage[];
@@ -20,7 +21,8 @@ export interface PresetRulePatch {
 
 export interface QuickPlayPreset {
   id: string;
-  emoji: string;
+  emoji?: string;
+  flagLang?: SongLanguage;
   title: string;
   desc: string;
   tag: string;
@@ -54,7 +56,7 @@ export const QUICK_PLAY_PRESETS: QuickPlayPreset[] = [
   },
   {
     id: 'ja_hits',
-    emoji: '🇯🇵',
+    flagLang: 'ja',
     title: '日語金曲精選',
     desc: 'J-Pop・動漫・樂團・ボカロ',
     tag: '1990+',
@@ -71,7 +73,7 @@ export const QUICK_PLAY_PRESETS: QuickPlayPreset[] = [
   },
   {
     id: 'yue_ktv',
-    emoji: '🇭🇰',
+    flagLang: 'yue',
     title: '粵語殿堂 K 歌',
     desc: '80s 經典到新生代香港樂壇',
     tag: '1975+',
@@ -88,7 +90,7 @@ export const QUICK_PLAY_PRESETS: QuickPlayPreset[] = [
   },
   {
     id: 'zh_hits',
-    emoji: '🇹🇼',
+    flagLang: 'zh',
     title: '華語必唱金曲',
     desc: '經典華語・千禧 K 歌・樂團',
     tag: '1980+',
@@ -105,7 +107,7 @@ export const QUICK_PLAY_PRESETS: QuickPlayPreset[] = [
   },
   {
     id: 'en_pop',
-    emoji: '🎸',
+    flagLang: 'en',
     title: '西洋流行＆經典',
     desc: '70s 殿堂・歐美流行・搖滾・電音',
     tag: '1970+',
@@ -182,7 +184,7 @@ export function QuickPlayPresets({
           >
             <div className="preset-top">
               <span className="preset-emoji" aria-hidden="true">
-                {preset.emoji}
+                {preset.flagLang ? <LangFlag lang={preset.flagLang} size="lg" /> : preset.emoji}
               </span>
               <span className="preset-tag">{isActive ? '已套用' : preset.tag}</span>
             </div>

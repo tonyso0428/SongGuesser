@@ -3,10 +3,10 @@ export type SongLanguage = 'ja' | 'yue' | 'zh' | 'en';
 export const ALL_LANGUAGES: SongLanguage[] = ['ja', 'yue', 'zh', 'en'];
 
 export const LANGUAGE_LABELS: Record<SongLanguage, string> = {
-  ja: '🇯🇵 日語',
-  yue: '🇭🇰 粵語',
-  zh: '🇹🇼 華語',
-  en: '🌍 英文',
+  ja: '日語',
+  yue: '粵語',
+  zh: '華語',
+  en: '英文',
 };
 
 export const LANGUAGE_YEAR_FLOOR: Record<SongLanguage, number> = {

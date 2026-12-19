@@ -14,6 +14,7 @@ import {
   type SongLanguage,
 } from '../../shared/types';
 import type { ArtistPack } from '../hooks/useCatalog';
+import { LangFlag } from './LangFlag';
 
 export interface SharedRuleValues {
   languages: SongLanguage[];
@@ -201,6 +202,7 @@ export function CustomRulesDrawer({
                     className={`chip ${activeLangs.includes(lang) ? 'active' : ''}`}
                     onClick={() => toggleLanguage(lang)}
                   >
+                    <LangFlag lang={lang} />
                     <span>{LANGUAGE_LABELS[lang]}</span>
                     <span className="chip-count">
                       {available ? `${meta!.totalSongs.toLocaleString()} 首` : '尚未載入'}
@@ -248,6 +250,7 @@ export function CustomRulesDrawer({
                         className={`cat-lang-tab ${activeCatLangTab === lang ? 'active' : ''}`}
                         onClick={() => setActiveCatLangTab(lang)}
                       >
+                        <LangFlag lang={lang} />{' '}
                         {LANGUAGE_LABELS[lang]} ({selectedInLang}/{cats.length})
                       </button>
                     );
