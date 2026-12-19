@@ -11,11 +11,14 @@ import { useMultiplayerRoom } from './hooks/useMultiplayerRoom';
 import { createSingleSession, type SingleSession } from './lib/singlePlayer';
 import {
   getSavedNickname,
+  getSavedTheme,
   getSingleCooldownState,
   saveDailyCompletion,
   saveNickname,
   savePersonalBest,
   saveSingleCooldownState,
+  saveTheme,
+  type ThemeMode,
 } from './lib/storage';
 import { sharedAudioController } from './lib/audio';
 import { HomeSetup } from './components/HomeSetup';
@@ -63,6 +66,12 @@ export function App() {
   const [isNewBest, setIsNewBest] = useState(false);
   const [homeError, setHomeError] = useState<string | null>(null);
   const [showAudioTest, setShowAudioTest] = useState(false);
+  const [theme, setTheme] = useState<ThemeMode>(() => getSavedTheme());
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    saveTheme(theme);
+  }, [theme]);
 
   // Invite URL detection: /?room=XXXX
   const [inviteCode, setInviteCode] = useState<string | null>(() => {
@@ -151,9 +160,43 @@ export function App() {
 
   return (
     <main className="app-shell">
-      <div className="global-topbar">
-        <GlobalVolumeBar />
-      </div>
+      <header className="top-navbar">
+        <div className="nav-brand">
+          <div className="brand-disc" aria-hidden="true">
+            <span>●</span>
+          </div>
+          <div>
+            <h1 className="serif-title brand-title">
+              <span>音感</span>
+              <span className="brand-accent">日和</span>
+            </h1>
+            <div className="brand-badge">
+              {catalog.index
+                ? `${catalog.index.totalSongs.toLocaleString()} 首 · ${catalog.index.languages.length} 語系曲庫`
+                : '多語金曲猜歌站'}
+            </div>
+          </div>
+        </div>
+        <div className="nav-controls">
+          <GlobalVolumeBar />
+          <button
+            type="button"
+            className="icon-pill-btn"
+            onClick={() => setShowAudioTest(true)}
+            title="測試音訊播放"
+          >
+            🎧 音效測試
+          </button>
+          <button
+            type="button"
+            className="icon-pill-btn"
+            onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            title={theme === 'dark' ? '切換至淺色模式' : '切換至暗色模式'}
+          >
+            {theme === 'dark' ? '☀️ 淺色' : '🌙 暗色'}
+          </button>
+        </div>
+      </header>
       {mp.roomState ? (
         mp.roomState.phase === 'LOBBY' ? (
           <MultiplayerLobby

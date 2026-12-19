@@ -189,27 +189,44 @@ export function SingleGameView({
       ? round.song.workTitleZh ?? round.song.titleJa
       : round.song.id;
 
+  const progressPct = ((session.currentIndex + (isRevealed ? 1 : 0)) / Math.max(1, session.rounds.length)) * 100;
+
   return (
     <div className="game-container">
-      <div className="game-topbar">
-        <button type="button" className="btn-secondary" onClick={onExit}>
-          ← 返回首頁
-        </button>
-        <div className="game-progress">
-          第 <strong>{session.currentIndex + 1}</strong> / {session.rounds.length} 題
-          {session.mode === 'daily' && <span className="tag-daily">每日挑戰</span>}
+      <div className="focus-stage">
+        <div className="game-topbar">
+          <button type="button" className="btn-secondary" onClick={onExit}>
+            ← 返回首頁
+          </button>
+          <div className="game-progress">
+            第 <strong>{session.currentIndex + 1}</strong> / {session.rounds.length} 題
+            {session.mode === 'daily' && <span className="tag-daily">每日挑戰</span>}
+          </div>
+          <div className="game-score-box">
+            {!isRevealed && session.settings.timeLimitSec > 0 && (
+              <span className={`timer-pill ${remainingSec <= 5 ? 'urgent' : ''}`}>
+                ⏱ {remainingSec}s
+              </span>
+            )}
+            <span className="score-num">{session.score.toLocaleString()} 分</span>
+            {session.combo > 1 && <span className="combo-badge">🔥 {session.combo} 連擊</span>}
+          </div>
         </div>
-        <div className="game-score-box">
-          {!isRevealed && session.settings.timeLimitSec > 0 && (
-            <span className="timer-pill">⏱ {remainingSec}s</span>
-          )}
-          <span className="score-num">{session.score.toLocaleString()} 分</span>
-          {session.combo > 1 && <span className="combo-badge">🔥 {session.combo} 連擊</span>}
-        </div>
-      </div>
 
-      <div className="game-stage">
-        <div className="card player-pane">
+        <div className="stage-progress-track" aria-hidden="true">
+          <div className="stage-progress-fill" style={{ width: `${progressPct}%` }} />
+        </div>
+
+        {/* Centered Vinyl Stage Card */}
+        <div className="card player-stage-card">
+          {isRevealed && round.song.artworkUrl && (
+            <div
+              className="reveal-ambient-bg"
+              style={{ backgroundImage: `url(${round.song.artworkUrl})` }}
+              aria-hidden="true"
+            />
+          )}
+
           <VinylPlayer
             playing={playing}
             progress={progress}
@@ -224,7 +241,7 @@ export function SingleGameView({
           />
 
           {!isRevealed && session.mode === 'classic' && (
-            <div className="powerup-bar">
+            <div className="powerup-row">
               <button
                 type="button"
                 className="powerup-btn"
@@ -255,105 +272,110 @@ export function SingleGameView({
               </button>
             </div>
           )}
-        </div>
 
-        <div className="card answer-pane">
-          {isRevealed ? (
-            <div className="reveal-panel">
+          {isRevealed && (
+            <div className="reveal-card">
               <div className={`reveal-banner ${session.lastAnswerCorrect ? 'ok' : 'miss'}`}>
                 {session.lastAnswerCorrect
                   ? `🎉 答對了！ +${session.lastPointsEarned} 分`
                   : '😅 差一點！這首歌是：'}
               </div>
 
-              <div className="reveal-song-info">
-                <h2 className="serif-title reveal-title">{round.song.titleJa}</h2>
-                {round.song.titleZh && round.song.titleZh !== round.song.titleJa && (
-                  <div className="reveal-zh">{round.song.titleZh}</div>
+              <div className="reveal-song-row">
+                {round.song.artworkUrl && (
+                  <img src={round.song.artworkUrl} alt="" className="reveal-art" />
                 )}
-                <div className="reveal-artist">
-                  {round.song.artistJa}
-                  {round.song.artistZh && round.song.artistZh !== round.song.artistJa
-                    ? `（${round.song.artistZh}）`
-                    : ''}{' '}
-                  · {round.song.year}
-                </div>
-                {round.song.workTitleZh && (
-                  <div className="reveal-work">
-                    🎬 出處：《{round.song.workTitleZh}》
-                    {round.song.workTitleJa ? ` / ${round.song.workTitleJa}` : ''}
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div className="reveal-song-title">{round.song.titleJa}</div>
+                  {round.song.titleZh && round.song.titleZh !== round.song.titleJa && (
+                    <div className="reveal-song-sub">{round.song.titleZh}</div>
+                  )}
+                  <div className="reveal-song-sub">
+                    {round.song.artistJa}
+                    {round.song.artistZh && round.song.artistZh !== round.song.artistJa
+                      ? `（${round.song.artistZh}）`
+                      : ''}{' '}
+                    · {round.song.year}
+                    {round.song.workTitleZh ? ` · 🎬 《${round.song.workTitleZh}》` : ''}
                   </div>
-                )}
+                  <a
+                    href={round.song.appleMusicUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="apple-link"
+                  >
+                    在 Apple Music 聽完整版 ↗
+                  </a>
+                </div>
               </div>
 
-              <div className="reveal-actions">
-                <a
-                  href={round.song.appleMusicUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-secondary"
-                >
-                  Apple Music 聽完整版 ↗
-                </a>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => onUpdateSession(advanceRound(session))}
-                >
-                  {session.currentIndex + 1 >= session.rounds.length ? '查看總結算 →' : '下一首 →'}
-                </button>
-              </div>
-            </div>
-          ) : session.settings.answerMode === 'typing' ? (
-            <div className="typing-panel">
-              <h3 className="section-label">輸入歌名（支援日文／羅馬音／繁中譯名）</h3>
-              {session.typingHintText && (
-                <div className="hint-banner">{session.typingHintText}</div>
-              )}
-              <AutocompleteInput
-                searchIndex={searchIndex}
-                feedback={typingFeedback}
-                onSubmitSong={handleTypingSubmit}
-                onGiveUp={handleGiveUp}
-              />
-            </div>
-          ) : (
-            <div className="choices-panel">
-              <h3 className="section-label">
-                {session.settings.answerMode === 'work'
-                  ? '這首歌出自哪部動畫或日劇？'
-                  : '選出正確的歌曲名稱（可用鍵盤 1–9）'}
-              </h3>
-              <div className={`choices-grid cols-${session.settings.optionCount === 9 ? 3 : 2}`}>
-                {round.choices.map((choice, idx) => {
-                  const eliminated = session.eliminatedChoices.includes(choice.value);
-                  return (
-                    <button
-                      key={choice.value}
-                      type="button"
-                      className={`choice-card ${eliminated ? 'eliminated' : ''} ${
-                        isRevealed && choice.value === correctChoiceValue ? 'correct' : ''
-                      }`}
-                      disabled={eliminated}
-                      onClick={() => handleChoiceClick(choice.value)}
-                    >
-                      <span className="choice-num">{idx + 1}</span>
-                      <div className="choice-text">
-                        <div className="choice-label">{choice.label}</div>
-                        {choice.sublabel && <div className="choice-sub">{choice.sublabel}</div>}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-              <div style={{ marginTop: 14, textAlign: 'right' }}>
-                <button type="button" className="btn-secondary" onClick={handleGiveUp}>
-                  不知道 / 跳過看答案
-                </button>
-              </div>
+              <button
+                type="button"
+                className="btn-primary full-width"
+                onClick={() => onUpdateSession(advanceRound(session))}
+              >
+                {session.currentIndex + 1 >= session.rounds.length ? '查看總結算 →' : '下一首 (Enter) →'}
+              </button>
             </div>
           )}
         </div>
+
+        {/* Centered Answer Section */}
+        {!isRevealed && (
+          <div className="card">
+            {session.settings.answerMode === 'typing' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <h3 className="section-label" style={{ marginBottom: 0 }}>
+                  輸入歌名（支援中／英／日／羅馬音）
+                </h3>
+                {session.typingHintText && (
+                  <div className="typing-hint-box">{session.typingHintText}</div>
+                )}
+                <AutocompleteInput
+                  searchIndex={searchIndex}
+                  feedback={typingFeedback}
+                  onSubmitSong={handleTypingSubmit}
+                  onGiveUp={handleGiveUp}
+                />
+              </div>
+            ) : (
+              <div>
+                <div className="section-head-row" style={{ marginBottom: 12 }}>
+                  <h3 className="section-label" style={{ marginBottom: 0 }}>
+                    {session.settings.answerMode === 'work'
+                      ? '🎬 這首歌出自哪部動漫、影集或電影？'
+                      : '選出正確歌名（鍵盤 1–9 快速作答）'}
+                  </h3>
+                  <button type="button" className="btn-secondary mini-btn" onClick={handleGiveUp}>
+                    跳過看答案
+                  </button>
+                </div>
+                <div className={`choices-grid ${session.settings.optionCount === 9 ? 'cols-3' : ''}`}>
+                  {round.choices.map((choice, idx) => {
+                    const eliminated = session.eliminatedChoices.includes(choice.value);
+                    return (
+                      <button
+                        key={choice.value}
+                        type="button"
+                        className={`choice-card ${eliminated ? 'eliminated' : ''} ${
+                          isRevealed && choice.value === correctChoiceValue ? 'correct' : ''
+                        }`}
+                        disabled={eliminated}
+                        onClick={() => handleChoiceClick(choice.value)}
+                      >
+                        <span className="choice-num">{idx + 1}</span>
+                        <div className="choice-text">
+                          <div className="choice-title">{choice.label}</div>
+                          {choice.sublabel && <div className="choice-sub">{choice.sublabel}</div>}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

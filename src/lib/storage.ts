@@ -6,6 +6,7 @@ const KEYS = {
   dailyPrefix: 'jp_song_guesser_daily_',
   playerId: 'jp_song_guesser_player_id',
   cooldown: 'jp_song_guesser_cooldown_v1',
+  theme: 'jp_song_guesser_theme_v1',
 };
 
 export interface DailyCompletionRecord {
@@ -104,5 +105,24 @@ export function saveSingleCooldownState(state: CooldownState): void {
     localStorage.setItem(KEYS.cooldown, JSON.stringify(state));
   } catch {
     // ignore storage errors
+  }
+}
+
+export type ThemeMode = 'dark' | 'light';
+
+export function getSavedTheme(): ThemeMode {
+  try {
+    const raw = localStorage.getItem(KEYS.theme);
+    return raw === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+export function saveTheme(theme: ThemeMode): void {
+  try {
+    localStorage.setItem(KEYS.theme, theme);
+  } catch {
+    // ignore
   }
 }
