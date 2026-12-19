@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
   LANGUAGE_YEAR_FLOOR,
+  matchesDifficultyFilter,
   type CatalogIndex,
+  type DifficultyFilter,
   type RoomPublicState,
   type RoomSettings,
   type Song,
@@ -59,6 +61,9 @@ export function MultiplayerLobby({
       if (room.settings.answerMode === 'work') {
         if (!s.workTitleZh) return false;
       } else if (s.workOnly) {
+        return false;
+      }
+      if (!matchesDifficultyFilter(s, room.settings.difficultyFilter)) {
         return false;
       }
       if (room.settings.scopeType === 'artist') {
@@ -177,6 +182,35 @@ export function MultiplayerLobby({
               disabled={!isHost}
               onSelectPreset={handleSelectPreset}
             />
+
+            <div
+              className="section-head-row"
+              style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)' }}
+            >
+              <span className="field-label" style={{ margin: 0 }}>
+                🎚️ 曲目熱門度（難度）
+              </span>
+              <div className="segmented-row" role="radiogroup" aria-label="曲目熱門度難度">
+                {(
+                  [
+                    { id: 'easy', label: '🌟 簡單 · 超熱門' },
+                    { id: 'normal', label: '🎯 中等 · 熱門為主' },
+                    { id: 'hard', label: '🔥 困難 · 偏冷門' },
+                    { id: 'all', label: '🎲 全部混合' },
+                  ] as Array<{ id: DifficultyFilter; label: string }>
+                ).map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    disabled={!isHost}
+                    className={`seg-btn ${(room.settings.difficultyFilter ?? 'all') === d.id ? 'active' : ''}`}
+                    onClick={() => onUpdateSettings({ difficultyFilter: d.id })}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </section>
 
           <CustomRulesDrawer

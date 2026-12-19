@@ -520,4 +520,27 @@ describe('src/lib/singlePlayer', () => {
     expect(hits.length).toBeGreaterThan(0);
     expect(hits[0].artistJa).toBe('Taylor Swift');
   });
+
+  it('filters songs accurately by difficultyFilter (easy=Tier1, normal=Tier1+2, hard=Tier3, all=1+2+3)', () => {
+    const songs: Song[] = [
+      makeSong({ id: 'd1-a', difficulty: 1, categories: ['jpop'] }),
+      makeSong({ id: 'd1-b', difficulty: 1, categories: ['jpop'] }),
+      makeSong({ id: 'd2-a', difficulty: 2, categories: ['jpop'] }),
+      makeSong({ id: 'd2-b', difficulty: 2, categories: ['jpop'] }),
+      makeSong({ id: 'd3-a', difficulty: 3, categories: ['jpop'] }),
+      makeSong({ id: 'd3-b', difficulty: 3, categories: ['jpop'] }),
+    ];
+
+    const easy = filterSongsForSettings(songs, { ...defaultSettings, difficultyFilter: 'easy' });
+    expect(easy.map((s) => s.id)).toEqual(['d1-a', 'd1-b']);
+
+    const normal = filterSongsForSettings(songs, { ...defaultSettings, difficultyFilter: 'normal' });
+    expect(normal.map((s) => s.id)).toEqual(['d1-a', 'd1-b', 'd2-a', 'd2-b']);
+
+    const hard = filterSongsForSettings(songs, { ...defaultSettings, difficultyFilter: 'hard' });
+    expect(hard.map((s) => s.id)).toEqual(['d3-a', 'd3-b']);
+
+    const all = filterSongsForSettings(songs, { ...defaultSettings, difficultyFilter: 'all' });
+    expect(all).toHaveLength(6);
+  });
 });

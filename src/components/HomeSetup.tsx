@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   type CatalogIndex,
+  type DifficultyFilter,
   type SingleGameSettings,
   type Song,
   type SongCategory,
@@ -161,6 +162,34 @@ export function HomeSetup({
               activePresetId={activePresetId}
               onSelectPreset={handleSelectPreset}
             />
+
+            <div
+              className="section-head-row"
+              style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border)' }}
+            >
+              <span className="field-label" style={{ margin: 0 }}>
+                🎚️ 曲目熱門度（難度）
+              </span>
+              <div className="segmented-row" role="radiogroup" aria-label="曲目熱門度難度">
+                {(
+                  [
+                    { id: 'easy', label: '🌟 簡單 · 超熱門' },
+                    { id: 'normal', label: '🎯 中等 · 熱門為主' },
+                    { id: 'hard', label: '🔥 困難 · 偏冷門' },
+                    { id: 'all', label: '🎲 全部混合' },
+                  ] as Array<{ id: DifficultyFilter; label: string }>
+                ).map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    className={`seg-btn ${(settings.difficultyFilter ?? 'all') === d.id ? 'active' : ''}`}
+                    onClick={() => onChangeSettings({ ...settings, difficultyFilter: d.id })}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </section>
 
           <CustomRulesDrawer

@@ -76,6 +76,7 @@ export function CustomRulesDrawer({
   );
 
   const dynamicArtists = useMemo(() => {
+    if (!open || settings.scopeType !== 'artist') return [];
     const map = new Map<string, ArtistPack>();
     const effectiveMin = Math.max(minYearFloor, settings.yearMin);
     for (const s of songs) {
@@ -93,7 +94,7 @@ export function CustomRulesDrawer({
     return Array.from(map.values()).sort(
       (a, b) => b.count - a.count || a.artistJa.localeCompare(b.artistJa)
     );
-  }, [songs, activeLangs, minYearFloor, settings.yearMin, settings.yearMax, settings.answerMode]);
+  }, [open, settings.scopeType, songs, activeLangs, minYearFloor, settings.yearMin, settings.yearMax, settings.answerMode]);
 
   const filteredArtists = useMemo(() => {
     const q = artistQuery.trim().toLowerCase();

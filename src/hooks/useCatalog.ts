@@ -27,13 +27,33 @@ export interface CatalogState {
   error: string | null;
 }
 
-export function useCatalog(selectedLanguages: SongLanguage[]): CatalogState {
+const EMPTY_CATEGORY_COUNTS = ALL_CATEGORIES.reduce(
+  (acc, c) => {
+    acc[c] = 0;
+    return acc;
+  },
+  {} as Record<SongCategory, number>
+);
+
+export function useCatalog(
+  selectedLanguages: SongLanguage[],
+  needSearchIndex = false
+): CatalogState {
   const [index, setIndex] = useState<CatalogIndex | null>(null);
   const [loadedShards, setLoadedShards] = useState<Partial<Record<SongLanguage, Song[]>>>({});
   const [loading, setLoading] = useState(true);
   const [loadingShard, setLoadingShard] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inflightRef = useRef<Set<SongLanguage>>(new Set());
+  // Cache pre-built SearchIndexEntry[] per shard so language switches never rebuild from scratch
+  const searchShardCacheRef = useRef<Partial<Record<SongLanguage, SearchIndexEntry[]>>>({});
+
+  // Stable string key so new array references with identical languages don't trigger recomputes
+  const langsKey = selectedLanguages.join(',');
+  const stableLanguages = useMemo<SongLanguage[]>(
+    () => (langsKey ? (langsKey.split(',') as SongLanguage[]) : ['ja']),
+    [langsKey]
+  );
 
   // 1. Load tiny catalog-index.json on startup
   useEffect(() => {
@@ -49,7 +69,6 @@ export function useCatalog(selectedLanguages: SongLanguage[]): CatalogState {
         setLoading(false);
       })
       .catch(() => {
-        // Fallback for legacy single-file songs.json
         if (!active) return;
         setIndex({
           generatedAt: new Date().toISOString(),
@@ -76,7 +95,7 @@ export function useCatalog(selectedLanguages: SongLanguage[]): CatalogState {
   // 2. Lazy-load only the selected language shards and cache in memory
   useEffect(() => {
     if (!index) return;
-    const langsToFetch = selectedLanguages.filter((lang) => {
+    const langsToFetch = stableLanguages.filter((lang) => {
       const existsInIndex = index.languages.some((l) => l.language === lang);
       return existsInIndex && !loadedShards[lang] && !inflightRef.current.has(lang);
     });
@@ -123,7 +142,7 @@ export function useCatalog(selectedLanguages: SongLanguage[]): CatalogState {
     return () => {
       active = false;
     };
-  }, [index, selectedLanguages, loadedShards]);
+  }, [index, stableLanguages, loadedShards]);
 
   const availableLanguages = useMemo(
     () => (index ? index.languages.map((l) => l.language) : (['ja'] as SongLanguage[])),
@@ -132,54 +151,38 @@ export function useCatalog(selectedLanguages: SongLanguage[]): CatalogState {
 
   const songs = useMemo(() => {
     const out: Song[] = [];
-    for (const lang of selectedLanguages) {
+    for (const lang of stableLanguages) {
       const shard = loadedShards[lang];
       if (shard) out.push(...shard);
     }
     return out;
-  }, [selectedLanguages, loadedShards]);
+  }, [stableLanguages, loadedShards]);
 
-  const searchIndex = useMemo(
-    () => buildSearchIndex(songs.filter((s) => !s.workOnly)),
-    [songs]
-  );
-
-  const categoryCounts = useMemo(() => {
-    const counts = {} as Record<SongCategory, number>;
-    for (const c of ALL_CATEGORIES) counts[c] = 0;
-    for (const s of songs) {
-      if (s.workOnly) continue;
-      for (const c of s.categories) {
-        if (c in counts) counts[c] += 1;
+  // Only build searchIndex when actually in an active game (typing mode), cached per shard!
+  const searchIndex = useMemo(() => {
+    if (!needSearchIndex) return [];
+    const out: SearchIndexEntry[] = [];
+    for (const lang of stableLanguages) {
+      const shard = loadedShards[lang];
+      if (!shard) continue;
+      let cached = searchShardCacheRef.current[lang];
+      if (!cached) {
+        cached = buildSearchIndex(shard.filter((s) => !s.workOnly));
+        searchShardCacheRef.current[lang] = cached;
       }
+      out.push(...cached);
     }
-    return counts;
-  }, [songs]);
-
-  const allArtists = useMemo(() => {
-    const map = new Map<string, ArtistPack>();
-    for (const s of songs) {
-      const cur = map.get(s.artistJa) ?? {
-        artistJa: s.artistJa,
-        artistZh: s.artistZh,
-        count: 0,
-      };
-      cur.count += 1;
-      map.set(s.artistJa, cur);
-    }
-    return Array.from(map.values()).sort((a, b) => b.count - a.count);
-  }, [songs]);
-
-  const artistPacks = useMemo(() => allArtists.filter((a) => a.count >= 3), [allArtists]);
+    return out;
+  }, [needSearchIndex, stableLanguages, loadedShards]);
 
   return {
     index,
     availableLanguages,
     songs,
     searchIndex,
-    categoryCounts,
-    artistPacks,
-    allArtists,
+    categoryCounts: EMPTY_CATEGORY_COUNTS,
+    artistPacks: [],
+    allArtists: [],
     loading,
     loadingShard,
     error,

@@ -144,6 +144,15 @@ export type AnswerMode = 'choice' | 'typing' | 'work';
 export type ClipPosition = 'random' | 'chorus';
 export type OptionCount = 4 | 6 | 9;
 export type ArtistDistractorMode = 'artist_only' | 'normal';
+export type DifficultyFilter = 'all' | 'easy' | 'normal' | 'hard';
+
+export function matchesDifficultyFilter(song: Song, filter?: DifficultyFilter): boolean {
+  if (!filter || filter === 'all') return true;
+  if (filter === 'easy') return song.difficulty === 1;
+  if (filter === 'normal') return song.difficulty <= 2;
+  if (filter === 'hard') return song.difficulty === 3;
+  return true;
+}
 
 export interface SingleGameSettings {
   languages: SongLanguage[];
@@ -160,6 +169,7 @@ export interface SingleGameSettings {
   optionCount: OptionCount;
   timeLimitSec: 0 | 10 | 15 | 20 | 30;
   smartDistractors: boolean;
+  difficultyFilter?: DifficultyFilter;
 }
 
 export interface RoomSettings {
@@ -177,6 +187,7 @@ export interface RoomSettings {
   clipDurationSec: 0.5 | 1 | 3 | 5 | 8;
   timeLimitSec: 15 | 20 | 30;
   smartDistractors: boolean;
+  difficultyFilter?: DifficultyFilter;
 }
 
 export type RoundPhase = 'LOBBY' | 'LOADING' | 'PLAYING' | 'REVEAL' | 'FINISHED';

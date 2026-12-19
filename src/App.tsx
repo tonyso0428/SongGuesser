@@ -49,6 +49,7 @@ const DEFAULT_SETTINGS: SingleGameSettings = {
   optionCount: 4,
   timeLimitSec: 0,
   smartDistractors: true,
+  difficultyFilter: 'all',
 };
 
 export function App() {
@@ -59,8 +60,12 @@ export function App() {
     () => (mp.roomState ? mp.roomState.settings.languages : settings.languages),
     [mp.roomState?.settings.languages, settings.languages]
   );
-  const catalog = useCatalog(activeLanguages);
   const [singleSession, setSingleSession] = useState<SingleSession | null>(null);
+  const needSearchIndex = Boolean(
+    (singleSession && singleSession.phase !== 'finished' && singleSession.settings.answerMode === 'typing') ||
+      (mp.roomState && mp.roomState.phase !== 'LOBBY' && mp.roomState.settings.answerMode === 'typing')
+  );
+  const catalog = useCatalog(activeLanguages, needSearchIndex);
   const singleCooldownRef = useRef<CooldownState>(getSingleCooldownState());
   const lastRecordedRoundKeyRef = useRef<string | null>(null);
   const [isNewBest, setIsNewBest] = useState(false);

@@ -1,5 +1,6 @@
 import {
   LANGUAGE_YEAR_FLOOR,
+  matchesDifficultyFilter,
   type AnswerMode,
   type ChoiceOption,
   type OptionCount,
@@ -87,6 +88,9 @@ export function filterSongsForSettings(songs: Song[], settings: SingleGameSettin
     if (settings.answerMode === 'work') {
       if (!song.workTitleZh) return false;
     } else if (song.workOnly) {
+      return false;
+    }
+    if (!matchesDifficultyFilter(song, settings.difficultyFilter)) {
       return false;
     }
     if (settings.scopeType === 'artist') {

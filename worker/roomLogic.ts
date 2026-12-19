@@ -1,6 +1,7 @@
 import {
   CATEGORIES_BY_LANGUAGE,
   LANGUAGE_YEAR_FLOOR,
+  matchesDifficultyFilter,
   type ChoiceOption,
   type PublicRoundPrompt,
   type RoomPlayer,
@@ -77,6 +78,7 @@ export class RoomEngine {
     clipDurationSec: 3,
     timeLimitSec: 20,
     smartDistractors: true,
+    difficultyFilter: 'all',
   };
 
   private players = new Map<string, RoomPlayer>();
@@ -292,6 +294,9 @@ export class RoomEngine {
       if (this.settings.answerMode === 'work') {
         if (!song.workTitleZh) return false;
       } else if (song.workOnly) {
+        return false;
+      }
+      if (!matchesDifficultyFilter(song, this.settings.difficultyFilter)) {
         return false;
       }
       if (this.settings.scopeType === 'artist') {
