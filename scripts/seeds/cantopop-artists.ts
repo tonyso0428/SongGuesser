@@ -82,7 +82,7 @@ export const CANTOPOP_ARTISTS: CantopopArtistSeed[] = [
   { artistJa: 'Twins', artistRomaji: 'twins', searchTerms: ['Twins 下一站天后', 'Twins'], vocalType: 'duo_group', isBand: true, bilingual: true, maxTracks: 45 },
   { artistJa: 'at17', artistRomaji: 'at17', searchTerms: ['at17'], vocalType: 'duo_group', isBand: true, maxTracks: 25 },
   { artistJa: 'Shine', artistRomaji: 'shine', searchTerms: ['Shine 燕尾蝶'], vocalType: 'duo_group', isBand: true, maxTracks: 25 },
-  { artistJa: 'Mr.', artistRomaji: 'mr', searchTerms: ['Mr. 如果我是陳奕迅'], vocalType: 'band_male', isBand: true, maxTracks: 30 },
+  { artistJa: 'Mr.', artistRomaji: 'mr', searchTerms: ['Mr. 搖擺', 'Mr.'], vocalType: 'band_male', isBand: true, maxTracks: 30 },
   { artistJa: '農夫', artistRomaji: 'fama nongfu', searchTerms: ['農夫', 'FAMA'], vocalType: 'duo_group', isBand: true, maxTracks: 25 },
 
   // === 2010s Singer-Songwriters & HK Band Wave ===

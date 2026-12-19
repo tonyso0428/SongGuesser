@@ -146,11 +146,11 @@ export function isCantoneseTrack(item: ITunesTrackItem, seed: CantopopArtistSeed
     return true;
   }
 
-  // Apple Music official genre tag
-  if (genre.includes('cantopop')) {
+  // Apple Music official genre tag (English or Traditional Chinese HK storefront)
+  if (genre.includes('cantopop') || genre.includes('廣東歌') || genre.includes('香港流行')) {
     return true;
   }
-  if (genre.includes('mandopop')) {
+  if (genre.includes('mandopop') || genre.includes('國語流行')) {
     return false;
   }
 

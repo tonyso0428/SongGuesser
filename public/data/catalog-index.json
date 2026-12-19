@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-19T05:27:46.638Z",
-  "totalSongs": 10337,
+  "generatedAt": "2026-12-19T07:00:54.445Z",
+  "totalSongs": 10336,
   "languages": [
     {
       "language": "ja",
@@ -22,14 +22,14 @@
     {
       "language": "yue",
       "file": "/data/songs-yue.json",
-      "totalSongs": 2514,
-      "artistCount": 108,
+      "totalSongs": 2511,
+      "artistCount": 107,
       "yearMin": 1977,
       "yearMax": 2026,
       "categoryCounts": {
-        "canto_new": 859,
-        "canto_band": 444,
-        "canto_ktv": 1329,
+        "canto_new": 858,
+        "canto_band": 414,
+        "canto_ktv": 1328,
         "canto_ost": 38,
         "canto_classic": 309
       }
@@ -37,15 +37,15 @@
     {
       "language": "zh",
       "file": "/data/songs-zh.json",
-      "totalSongs": 4025,
+      "totalSongs": 4027,
       "artistCount": 158,
       "yearMin": 1980,
       "yearMax": 2026,
       "categoryCounts": {
-        "mando_new": 1005,
+        "mando_new": 1006,
         "mando_band": 858,
-        "mando_ost": 78,
-        "mando_ktv": 2533,
+        "mando_ost": 80,
+        "mando_ktv": 2534,
         "mando_classic": 447
       }
     }
