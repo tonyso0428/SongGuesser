@@ -154,4 +154,180 @@ describe('worker/roomLogic', () => {
     expect(engine.getPublicSnapshot(2000).players).toHaveLength(1);
     expect(engine.getPublicSnapshot(2000).players[0].id).toBe('p1');
   });
+
+  it('avoids repeating played songs across consecutive games in the same room', () => {
+    const bigCatalog: Song[] = Array.from({ length: 30 }, (_, i) => ({
+      ...mockCatalog[0],
+      id: `bg-${i + 1}`,
+      itunesTrackId: 2000 + i,
+      titleJa: `大庫曲${i + 1}`,
+      categories: ['jpop'],
+    }));
+
+    const playFullGame = (engine: RoomEngine, startNow: number): string[] => {
+      const res = engine.startGame('p1', bigCatalog, startNow);
+      expect(res.ok).toBe(true);
+      const played: string[] = [];
+      let t = startNow;
+      while (engine.getPhase() !== 'FINISHED') {
+        t += 2000;
+        engine.onAlarm(t); // LOADING -> PLAYING
+        const ans = engine.getCurrentAnswerValue();
+        if (ans) played.push(ans);
+        t += 20000;
+        engine.onAlarm(t); // PLAYING -> REVEAL
+        t += 6000;
+        engine.onAlarm(t); // REVEAL -> LOADING or FINISHED
+      }
+      return played;
+    };
+
+    const engine = new RoomEngine('COOL', 'seed-room-1');
+    engine.joinPlayer('p1', '房主', 1000);
+    engine.updateSettings('p1', { questionCount: 10, categories: ['jpop'] });
+
+    const game1 = playFullGame(engine, 1000);
+    expect(game1).toHaveLength(10);
+    expect(engine.getPublicSnapshot(500000).roomPlayedCount).toBe(10);
+
+    engine.returnToLobby('p1');
+    const game2 = playFullGame(engine, 600000);
+    expect(game2).toHaveLength(10);
+    expect(engine.getPublicSnapshot(1200000).roomPlayedCount).toBe(20);
+
+    const game1Set = new Set(game1);
+    for (const id of game2) {
+      expect(game1Set.has(id)).toBe(false);
+    }
+  });
+
+  it('preserves room cooldown history when switching topics/artists between games', () => {
+    const mixedCatalog: Song[] = [
+      ...Array.from({ length: 30 }, (_, i) => ({
+        ...mockCatalog[0],
+        id: `jp-pool-${i + 1}`,
+        itunesTrackId: 3000 + i,
+        titleJa: `流行${i + 1}`,
+        artistJa: `PopArtist${i % 6}`,
+        categories: ['jpop'] as Song['categories'],
+      })),
+      ...Array.from({ length: 8 }, (_, i) => ({
+        ...mockCatalog[0],
+        id: `artist-pool-${i + 1}`,
+        itunesTrackId: 4000 + i,
+        titleJa: `專屬${i + 1}`,
+        artistJa: 'YOASOBI',
+        categories: ['anime'] as Song['categories'],
+      })),
+    ];
+
+    const playGame = (engine: RoomEngine, startNow: number): string[] => {
+      const res = engine.startGame('p1', mixedCatalog, startNow);
+      expect(res.ok).toBe(true);
+      const played: string[] = [];
+      let t = startNow;
+      while (engine.getPhase() !== 'FINISHED') {
+        t += 2000;
+        engine.onAlarm(t);
+        const ans = engine.getCurrentAnswerValue();
+        if (ans) played.push(ans);
+        t += 20000;
+        engine.onAlarm(t);
+        t += 6000;
+        engine.onAlarm(t);
+      }
+      return played;
+    };
+
+    const engine = new RoomEngine('SWCH', 'seed-switch');
+    engine.joinPlayer('p1', '房主', 1000);
+
+    // Game 1: J-Pop (30 songs, 10 rounds)
+    engine.updateSettings('p1', {
+      scopeType: 'categories',
+      categories: ['jpop'],
+      questionCount: 10,
+    });
+    const game1 = playGame(engine, 1000);
+    engine.returnToLobby('p1');
+
+    // Game 2: Switch to small YOASOBI artist pool (8 songs, 5 rounds)
+    engine.updateSettings('p1', {
+      scopeType: 'artist',
+      artists: ['YOASOBI'],
+      questionCount: 5,
+    });
+    const game2 = playGame(engine, 500000);
+    expect(game2).toHaveLength(5);
+    engine.returnToLobby('p1');
+
+    // Game 3: Switch BACK to J-Pop (30 songs, 10 rounds) -> Game 1 songs MUST still be cooled down!
+    engine.updateSettings('p1', {
+      scopeType: 'categories',
+      categories: ['jpop'],
+      questionCount: 10,
+    });
+    const game3 = playGame(engine, 1000000);
+    expect(game3).toHaveLength(10);
+
+    const game1Set = new Set(game1);
+    for (const id of game3) {
+      expect(game1Set.has(id)).toBe(false);
+    }
+  });
+
+  it('preserves cooldown state across exportCooldownState and loadCooldownState', () => {
+    const bigCatalog: Song[] = Array.from({ length: 24 }, (_, i) => ({
+      ...mockCatalog[0],
+      id: `pers-${i + 1}`,
+      itunesTrackId: 5000 + i,
+      titleJa: `持久曲${i + 1}`,
+      categories: ['jpop'],
+    }));
+
+    const engine1 = new RoomEngine('PERS', 'seed-p1');
+    engine1.joinPlayer('p1', '房主', 1000);
+    engine1.updateSettings('p1', { questionCount: 10, categories: ['jpop'] });
+    engine1.startGame('p1', bigCatalog, 1000);
+
+    const game1: string[] = [];
+    let t = 1000;
+    while (engine1.getPhase() !== 'FINISHED') {
+      t += 2000;
+      engine1.onAlarm(t);
+      const ans = engine1.getCurrentAnswerValue();
+      if (ans) game1.push(ans);
+      t += 20000;
+      engine1.onAlarm(t);
+      t += 6000;
+      engine1.onAlarm(t);
+    }
+
+    const exported = engine1.exportCooldownState();
+
+    // Simulate Durable Object restart
+    const engine2 = new RoomEngine('PERS', 'seed-p2');
+    engine2.loadCooldownState(exported);
+    engine2.joinPlayer('p1', '房主', 500000);
+    engine2.updateSettings('p1', { questionCount: 10, categories: ['jpop'] });
+    engine2.startGame('p1', bigCatalog, 500000);
+
+    const game2: string[] = [];
+    t = 500000;
+    while (engine2.getPhase() !== 'FINISHED') {
+      t += 2000;
+      engine2.onAlarm(t);
+      const ans = engine2.getCurrentAnswerValue();
+      if (ans) game2.push(ans);
+      t += 20000;
+      engine2.onAlarm(t);
+      t += 6000;
+      engine2.onAlarm(t);
+    }
+
+    const game1Set = new Set(game1);
+    for (const id of game2) {
+      expect(game1Set.has(id)).toBe(false);
+    }
+  });
 });

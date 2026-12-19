@@ -1,9 +1,13 @@
 import type { ClientMessage, ServerMessage, Song, SongLanguage } from '../shared/types';
+import type { CooldownState } from '../shared/cooldown';
 import { RoomEngine } from './roomLogic';
 import type { Env } from './index';
 
+const COOLDOWN_STORAGE_KEY = 'cooldownState';
+
 export class RoomDO {
   private engine: RoomEngine | null = null;
+  private cooldownLoaded = false;
   private sockets = new Map<WebSocket, string>();
   private shardCache = new Map<SongLanguage, Song[]>();
 
@@ -14,6 +18,28 @@ export class RoomDO {
       this.engine = new RoomEngine(code);
     }
     return this.engine;
+  }
+
+  private async ensureCooldownLoaded(engine: RoomEngine): Promise<void> {
+    if (this.cooldownLoaded) return;
+    this.cooldownLoaded = true;
+    try {
+      const saved = await this.ctx.storage.get<CooldownState>(COOLDOWN_STORAGE_KEY);
+      if (saved) {
+        engine.loadCooldownState(saved);
+      }
+    } catch {
+      // Non-fatal: continue with fresh in-memory cooldown state
+    }
+  }
+
+  private async persistCooldown(): Promise<void> {
+    if (!this.engine) return;
+    try {
+      await this.ctx.storage.put(COOLDOWN_STORAGE_KEY, this.engine.exportCooldownState());
+    } catch {
+      // Non-fatal storage write error
+    }
   }
 
   private send(ws: WebSocket, msg: ServerMessage) {
@@ -72,6 +98,7 @@ export class RoomDO {
     const url = new URL(request.url);
     const code = (url.searchParams.get('code') ?? 'ROOM').toUpperCase();
     const engine = this.ensureEngine(code);
+    await this.ensureCooldownLoaded(engine);
 
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
       return Response.json(engine.getPublicSnapshot(Date.now()));
@@ -172,6 +199,7 @@ export class RoomDO {
           this.send(ws, { type: 'error', message: res.error });
           return;
         }
+        await this.persistCooldown();
         await this.syncAlarm();
         this.broadcastState();
       } catch {
@@ -197,6 +225,9 @@ export class RoomDO {
 
     if (msg.type === 'next_round') {
       this.engine.hostNextRound(playerId, now);
+      if (this.engine.getPhase() === 'LOADING') {
+        await this.persistCooldown();
+      }
       await this.syncAlarm();
       this.broadcastState();
       return;
@@ -212,6 +243,9 @@ export class RoomDO {
   async alarm() {
     if (!this.engine) return;
     this.engine.onAlarm(Date.now());
+    if (this.engine.getPhase() === 'LOADING') {
+      await this.persistCooldown();
+    }
     await this.syncAlarm();
     this.broadcastState();
   }

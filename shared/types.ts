@@ -219,6 +219,7 @@ export interface RoomPublicState {
   currentRound: PublicRoundPrompt | null;
   reveal: RoundRevealData | null;
   history: Song[];
+  roomPlayedCount?: number;
   serverNow: number;
 }
 

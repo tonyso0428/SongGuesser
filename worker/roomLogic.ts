@@ -12,10 +12,14 @@ import {
   type SongLanguage,
 } from '../shared/types';
 import { calculateMultiplayerScore } from '../shared/scoring';
+import { orderDistractorCandidates } from '../shared/distractors';
+import { createSeededRng } from '../shared/prng';
 import {
-  orderDistractorCandidates,
-  pickBalancedMultiLanguageSongs,
-} from '../shared/distractors';
+  createCooldownState,
+  pickSongsWithCooldown,
+  recordPlayedSongs,
+  type CooldownState,
+} from '../shared/cooldown';
 
 const ROOM_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const MAX_PLAYERS = 12;
@@ -31,10 +35,10 @@ export function generateRoomCode(): string {
   return code;
 }
 
-function shuffle<T>(arr: T[]): T[] {
+function shuffle<T>(arr: T[], rng: () => number = Math.random): T[] {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rng() * (i + 1));
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
@@ -84,9 +88,28 @@ export class RoomEngine {
   private reveal: RoundRevealData | null = null;
   private history: Song[] = [];
   private firstCorrectClaimed = false;
+  private rngSeed: string;
+  private gameCounter = 0;
+  private cooldownState: CooldownState = createCooldownState();
 
-  constructor(code: string) {
+  constructor(code: string, rngSeed?: string) {
     this.code = code;
+    this.rngSeed = rngSeed ?? `${code}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  loadCooldownState(state: CooldownState | null | undefined): void {
+    if (!state || typeof state.seq !== 'number' || !state.lastPlayedSeq) return;
+    this.cooldownState = {
+      seq: state.seq,
+      lastPlayedSeq: { ...state.lastPlayedSeq },
+    };
+  }
+
+  exportCooldownState(): CooldownState {
+    return {
+      seq: this.cooldownState.seq,
+      lastPlayedSeq: { ...this.cooldownState.lastPlayedSeq },
+    };
   }
 
   getPhase(): RoundPhase {
@@ -190,10 +213,10 @@ export class RoomEngine {
     };
   }
 
-  private buildChoices(answer: Song, pool: Song[]): ChoiceOption[] {
+  private buildChoices(answer: Song, pool: Song[], rng: () => number): ChoiceOption[] {
     if (this.settings.answerMode === 'typing') return [];
     const count = this.settings.optionCount;
-    const ordered = orderDistractorCandidates(answer, pool, this.settings.smartDistractors);
+    const ordered = orderDistractorCandidates(answer, pool, this.settings.smartDistractors, rng);
 
     if (this.settings.answerMode === 'work') {
       const ansWork = answer.workTitleZh ?? answer.titleJa;
@@ -209,10 +232,13 @@ export class RoomEngine {
         });
         if (distractors.length >= count - 1) break;
       }
-      return shuffle([
-        { value: ansWork, label: ansWork, sublabel: answer.workTitleJa ?? undefined },
-        ...distractors,
-      ]);
+      return shuffle(
+        [
+          { value: ansWork, label: ansWork, sublabel: answer.workTitleJa ?? undefined },
+          ...distractors,
+        ],
+        rng
+      );
     }
 
     const seenIds = new Set<string>([answer.id]);
@@ -229,14 +255,17 @@ export class RoomEngine {
       });
       if (distractors.length >= count - 1) break;
     }
-    return shuffle([
-      {
-        value: answer.id,
-        label: answer.titleJa,
-        sublabel: answer.titleZh ? `${answer.titleZh} · ${answer.artistJa}` : answer.artistJa,
-      },
-      ...distractors,
-    ]);
+    return shuffle(
+      [
+        {
+          value: answer.id,
+          label: answer.titleJa,
+          sublabel: answer.titleZh ? `${answer.titleZh} · ${answer.artistJa}` : answer.artistJa,
+        },
+        ...distractors,
+      ],
+      rng
+    );
   }
 
   startGame(
@@ -308,23 +337,25 @@ export class RoomEngine {
     }
 
     const targetCount = Math.min(this.settings.questionCount, eligible.length);
-    const picked =
-      this.settings.scopeType === 'categories'
-        ? pickBalancedMultiLanguageSongs(
-            eligible,
-            activeLangs,
-            this.settings.categories,
-            targetCount
-          )
-        : shuffle(eligible).slice(0, targetCount);
+    this.gameCounter += 1;
+    const rng = createSeededRng(`${this.rngSeed}-g${this.gameCounter}`);
+    const picked = pickSongsWithCooldown({
+      eligible,
+      targetCount,
+      scopeType: this.settings.scopeType,
+      activeLangs,
+      categories: this.settings.categories,
+      cooldownState: this.cooldownState,
+      rng,
+    });
 
     this.rounds = picked.map((song) => ({
       song,
       startOffset:
         this.settings.clipPosition === 'chorus'
-          ? Number((6 + Math.random() * 6).toFixed(1))
-          : Number((2 + Math.random() * 14).toFixed(1)),
-      options: this.buildChoices(song, distractorPool),
+          ? Number((6 + rng() * 6).toFixed(1))
+          : Number((2 + rng() * 14).toFixed(1)),
+      options: this.buildChoices(song, distractorPool, rng),
     }));
 
     this.history = [];
@@ -348,6 +379,10 @@ export class RoomEngine {
     this.phase = 'LOADING';
     this.reveal = null;
     this.firstCorrectClaimed = false;
+    const round = this.rounds[this.currentRoundIndex];
+    if (round) {
+      this.cooldownState = recordPlayedSongs(this.cooldownState, [round.song.id]);
+    }
     for (const p of this.players.values()) {
       if (p.connected) {
         p.status = 'active';
@@ -552,6 +587,7 @@ export class RoomEngine {
       currentRound,
       reveal: this.reveal,
       history: this.history,
+      roomPlayedCount: Object.keys(this.cooldownState.lastPlayedSeq).length,
       serverNow: now,
     };
   }
