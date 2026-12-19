@@ -12,6 +12,7 @@ import {
 } from '../../src/lib/singlePlayer';
 import { createSeededRng } from '../../shared/prng';
 import { createCooldownState, recordPlayedSongs } from '../../shared/cooldown';
+import { buildSearchIndex, searchSongs } from '../../shared/search';
 
 function makeSong(overrides: Partial<Song> & { id: string }): Song {
   return {
@@ -460,5 +461,63 @@ describe('src/lib/singlePlayer', () => {
     for (const r of g3.session.rounds) {
       expect(g1Set.has(r.song.id)).toBe(false);
     }
+  });
+
+  it('supports English shard filtering (1970+), ja+en balanced mix, same-language distractors, and Chinese alias search', () => {
+    const jaSongs = Array.from({ length: 12 }, (_, i) =>
+      makeSong({
+        id: `ja-e-${i + 1}`,
+        language: 'ja',
+        artistJa: `日本歌手${i % 4}`,
+        categories: ['jpop'],
+        vocalType: 'female_solo',
+        year: 2020,
+      })
+    );
+    const enSongs = Array.from({ length: 12 }, (_, i) =>
+      makeSong({
+        id: `en-${i + 1}`,
+        language: 'en',
+        titleJa: i === 0 ? 'Bohemian Rhapsody' : `English Hit ${i + 1}`,
+        titleZh: null,
+        titleRomaji: '',
+        artistJa: i === 0 ? 'Queen' : 'Taylor Swift',
+        artistZh: i === 0 ? '皇后合唱團' : '泰勒絲',
+        artistRomaji: i === 0 ? 'queen' : 'taylor swift',
+        categories: i === 0 ? ['en_classic', 'en_rock'] : ['en_pop'],
+        vocalType: i === 0 ? 'band_male' : 'female_solo',
+        year: i === 0 ? 1975 : 2022,
+      })
+    );
+    const all = [...jaSongs, ...enSongs];
+
+    const res = createSingleSession(
+      all,
+      {
+        ...defaultSettings,
+        languages: ['ja', 'en'],
+        categories: ['jpop', 'en_classic', 'en_pop'],
+        yearMin: 1970,
+        questionCount: 10,
+      },
+      'classic',
+      undefined,
+      createCooldownState(),
+      'en-mix-seed'
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+
+    expect(res.session.rounds.filter((r) => r.song.language === 'ja')).toHaveLength(5);
+    expect(res.session.rounds.filter((r) => r.song.language === 'en')).toHaveLength(5);
+
+    const enRound = res.session.rounds.find((r) => r.song.language === 'en')!;
+    expect(enRound.choices.every((c) => c.value.startsWith('en-'))).toBe(true);
+
+    // Traditional Chinese artist alias search must find English songs
+    const index = buildSearchIndex(enSongs);
+    const hits = searchSongs(index, '泰勒絲');
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0].artistJa).toBe('Taylor Swift');
   });
 });

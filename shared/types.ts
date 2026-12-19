@@ -1,17 +1,19 @@
-export type SongLanguage = 'ja' | 'yue' | 'zh';
+export type SongLanguage = 'ja' | 'yue' | 'zh' | 'en';
 
-export const ALL_LANGUAGES: SongLanguage[] = ['ja', 'yue', 'zh'];
+export const ALL_LANGUAGES: SongLanguage[] = ['ja', 'yue', 'zh', 'en'];
 
 export const LANGUAGE_LABELS: Record<SongLanguage, string> = {
   ja: '🇯🇵 日語',
   yue: '🇭🇰 粵語',
   zh: '🇹🇼 華語',
+  en: '🌍 英文',
 };
 
 export const LANGUAGE_YEAR_FLOOR: Record<SongLanguage, number> = {
   ja: 1990,
   yue: 1975,
   zh: 1980,
+  en: 1970,
 };
 
 export type SongCategory =
@@ -34,7 +36,14 @@ export type SongCategory =
   | 'mando_ktv'
   | 'mando_band'
   | 'mando_ost'
-  | 'mando_new';
+  | 'mando_new'
+  // English
+  | 'en_classic'
+  | 'en_pop'
+  | 'en_rock'
+  | 'en_rnb_hiphop'
+  | 'en_edm'
+  | 'en_ost';
 
 export const CATEGORY_LABELS: Record<SongCategory, string> = {
   // Japanese
@@ -57,18 +66,27 @@ export const CATEGORY_LABELS: Record<SongCategory, string> = {
   mando_band: '華語樂團 / 獨立',
   mando_ost: '偶像劇・電影 OST',
   mando_new: '華語串流新世代',
+  // English
+  en_classic: '70–90s 西洋經典',
+  en_pop: '千禧＆當代流行',
+  en_rock: '搖滾 / 樂團 / 另類',
+  en_rnb_hiphop: 'R&B / 嘻哈 / 饒舌',
+  en_edm: '電音 / 舞曲 / 夜店',
+  en_ost: '好萊塢・迪士尼 OST',
 };
 
 export const CATEGORIES_BY_LANGUAGE: Record<SongLanguage, SongCategory[]> = {
   ja: ['jpop', 'anime', 'drama', 'band', 'vocaloid', 'vtuber_utaite', 'citypop'],
   yue: ['canto_classic', 'canto_ktv', 'canto_band', 'canto_ost', 'canto_new'],
   zh: ['mando_classic', 'mando_ktv', 'mando_band', 'mando_ost', 'mando_new'],
+  en: ['en_classic', 'en_pop', 'en_rock', 'en_rnb_hiphop', 'en_edm', 'en_ost'],
 };
 
 export const ALL_CATEGORIES: SongCategory[] = [
   ...CATEGORIES_BY_LANGUAGE.ja,
   ...CATEGORIES_BY_LANGUAGE.yue,
   ...CATEGORIES_BY_LANGUAGE.zh,
+  ...CATEGORIES_BY_LANGUAGE.en,
 ];
 
 export type WorkType = 'anime' | 'drama' | 'movie' | null;

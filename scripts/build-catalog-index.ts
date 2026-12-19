@@ -16,7 +16,7 @@ function summarizeShard(lang: SongLanguage, file: string, songs: Song[]): Catalo
   const categoryCounts: Partial<Record<SongCategory, number>> = {};
   const artists = new Set<string>();
   let yearMin = 2026;
-  let yearMax = 1975;
+  let yearMax = 1970;
 
   for (const s of songs) {
     artists.add(s.artistJa);
@@ -66,6 +66,7 @@ async function main() {
 
   const yueSongs = await readJsonSafe<Song[]>(path.join(DATA_DIR, 'songs-yue.json'));
   const zhSongs = await readJsonSafe<Song[]>(path.join(DATA_DIR, 'songs-zh.json'));
+  const enSongs = await readJsonSafe<Song[]>(path.join(DATA_DIR, 'songs-en.json'));
 
   const languages: CatalogLanguageSummary[] = [];
   if (jaSongs && jaSongs.length > 0) {
@@ -76,6 +77,9 @@ async function main() {
   }
   if (zhSongs && zhSongs.length > 0) {
     languages.push(summarizeShard('zh', '/data/songs-zh.json', zhSongs));
+  }
+  if (enSongs && enSongs.length > 0) {
+    languages.push(summarizeShard('en', '/data/songs-en.json', enSongs));
   }
 
   const index: CatalogIndex = {

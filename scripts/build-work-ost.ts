@@ -188,6 +188,7 @@ async function main() {
     ja: JSON.parse(await fs.readFile(path.join(DATA_DIR, 'songs-ja.json'), 'utf-8')) as Song[],
     yue: JSON.parse(await fs.readFile(path.join(DATA_DIR, 'songs-yue.json'), 'utf-8')) as Song[],
     zh: JSON.parse(await fs.readFile(path.join(DATA_DIR, 'songs-zh.json'), 'utf-8')) as Song[],
+    en: [],
   };
 
   // Remove old workOnly tracks so re-running is idempotent

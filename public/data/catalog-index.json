@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-19T07:00:54.445Z",
-  "totalSongs": 10336,
+  "generatedAt": "2026-12-19T08:32:45.264Z",
+  "totalSongs": 13379,
   "languages": [
     {
       "language": "ja",
@@ -47,6 +47,22 @@
         "mando_ost": 80,
         "mando_ktv": 2534,
         "mando_classic": 447
+      }
+    },
+    {
+      "language": "en",
+      "file": "/data/songs-en.json",
+      "totalSongs": 3043,
+      "artistCount": 247,
+      "yearMin": 1970,
+      "yearMax": 2026,
+      "categoryCounts": {
+        "en_pop": 1640,
+        "en_edm": 376,
+        "en_rock": 844,
+        "en_rnb_hiphop": 677,
+        "en_classic": 802,
+        "en_ost": 44
       }
     }
   ]

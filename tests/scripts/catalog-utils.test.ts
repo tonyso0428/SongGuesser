@@ -27,6 +27,26 @@ describe('scripts/catalog-utils', () => {
     expect(normalizeTrackKey('夜に駆ける', 'YOASOBI')).toBe(
       normalizeTrackKey('夜に駆ける - Single', 'yoasobi')
     );
+    expect(normalizeTrackKey('Bohemian Rhapsody - Remastered 2011', 'Queen')).toBe(
+      normalizeTrackKey('Bohemian Rhapsody', 'Queen')
+    );
+    expect(normalizeTrackKey("Love Story (Taylor's Version)", 'Taylor Swift')).toBe(
+      normalizeTrackKey('Love Story', 'Taylor Swift')
+    );
+    expect(normalizeTrackKey('Hotel California (2013 Remaster)', 'Eagles')).toBe(
+      normalizeTrackKey('Hotel California', 'Eagles')
+    );
+  });
+
+  it('excludes English noise versions like sped up, slowed, lullaby, and commentary', () => {
+    expect(isExcludedVersion('Cruel Summer (Sped Up)')).toBe(true);
+    expect(isExcludedVersion('Blinding Lights (Slowed + Reverb)')).toBe(true);
+    expect(isExcludedVersion('Shape of You (Acoustic)')).toBe(true);
+    expect(isExcludedVersion('Bohemian Rhapsody (Lullaby Version)')).toBe(true);
+    expect(isExcludedVersion('Anti-Hero (Commentary)')).toBe(true);
+    expect(isExcludedVersion('Bad Guy (Acapella)')).toBe(true);
+    expect(isExcludedVersion('Blinding Lights')).toBe(false);
+    expect(isExcludedVersion('Live Forever')).toBe(false);
   });
 
   it('validates catalog constraints including year >= 1990 and all 7 categories', () => {

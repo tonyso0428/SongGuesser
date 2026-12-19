@@ -27,16 +27,17 @@ import { AudioTestModal } from './components/AudioTestModal';
 import { GlobalVolumeBar } from './components/GlobalVolumeBar';
 
 const DEFAULT_SETTINGS: SingleGameSettings = {
-  languages: ['ja', 'yue', 'zh'],
+  languages: ['ja', 'yue', 'zh', 'en'],
   scopeType: 'categories',
   categories: [
     ...CATEGORIES_BY_LANGUAGE.ja,
     ...CATEGORIES_BY_LANGUAGE.yue,
     ...CATEGORIES_BY_LANGUAGE.zh,
+    ...CATEGORIES_BY_LANGUAGE.en,
   ],
   artists: [],
   artistDistractorMode: 'artist_only',
-  yearMin: 1975,
+  yearMin: 1970,
   yearMax: 2026,
   questionCount: 10,
   answerMode: 'choice',

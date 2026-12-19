@@ -7,11 +7,21 @@ const EXCLUDED_PATTERNS = [
   /\bkaraoke\b/i,
   /\bbacking\s*track\b/i,
   /\bminus\s*one\b/i,
-  /\blive\b/i,
+  /[\(\[\-–—]\s*live\b/i,
+  /\blive\s+(?:at|in|from|version|ver\.?|session|recording|on)\b/i,
   /\bconcert\b/i,
   /\btour\b/i,
-  /\bacoustic\s*ver/i,
+  /[\(\[\-–—]\s*acoustic\b/i,
+  /\bacoustic\s*(?:ver|version|session|mix)\b/i,
   /\bremix\b/i,
+  /\bsped\s*up\b/i,
+  /\bslowed\b/i,
+  /\blullaby\b/i,
+  /\bcommentary\b/i,
+  /\ba\s*cappella\b|\bacapella\b/i,
+  /\b8[\s-]*bit\b/i,
+  /\bdemo\b/i,
+  /\bvoice\s*memo\b/i,
   /\btv\s*size\b/i,
   /\bshort\s*ver/i,
   /\banime\s*size\b/i,
@@ -36,8 +46,18 @@ export function isExcludedVersion(trackName: string): boolean {
 
 export function cleanTrackTitle(trackName: string): string {
   return trackName
-    .replace(/\s*[-–—]\s*(Single|EP|Remaster(?:ed)?|Album\s*Ver\.?)\s*$/i, '')
-    .replace(/\s*\((?:Single|Album\s*Ver\.?|Remaster(?:ed)?\s*\d*)\)\s*$/i, '')
+    .replace(
+      /\s*[-–—]\s*(?:Single(?:\s*Version)?|EP|(?:\d{4}\s+)?Remaster(?:ed)?(?:\s*\d{4})?|Album\s*Ver(?:sion|\.)?|Radio\s*Edit|Mono|Stereo|Explicit)\s*$/i,
+      ''
+    )
+    .replace(
+      /\s*[\(\[]\s*(?:Single(?:\s*Version)?|Album\s*Ver(?:sion|\.)?|(?:\d{4}\s+)?Remaster(?:ed)?(?:\s*\d{4})?|Taylor['’]s\s*Version|Radio\s*Edit|Bonus\s*Track|Deluxe(?:\s*Edition)?|From\s*the\s*Vault)\s*[\)\]]\s*$/gi,
+      ''
+    )
+    .replace(
+      /\s*[\(\[]\s*(?:Taylor['’]s\s*Version|(?:\d{4}\s+)?Remaster(?:ed)?(?:\s*\d{4})?|Radio\s*Edit)\s*[\)\]]/gi,
+      ''
+    )
     .trim();
 }
 
