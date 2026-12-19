@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-19T08:32:45.264Z",
-  "totalSongs": 13379,
+  "generatedAt": "2026-12-19T09:02:37.540Z",
+  "totalSongs": 18327,
   "languages": [
     {
       "language": "ja",
@@ -52,17 +52,17 @@
     {
       "language": "en",
       "file": "/data/songs-en.json",
-      "totalSongs": 3043,
-      "artistCount": 247,
+      "totalSongs": 7991,
+      "artistCount": 394,
       "yearMin": 1970,
       "yearMax": 2026,
       "categoryCounts": {
-        "en_pop": 1640,
-        "en_edm": 376,
-        "en_rock": 844,
-        "en_rnb_hiphop": 677,
-        "en_classic": 802,
-        "en_ost": 44
+        "en_pop": 3914,
+        "en_edm": 996,
+        "en_rnb_hiphop": 2011,
+        "en_rock": 2233,
+        "en_ost": 115,
+        "en_classic": 2152
       }
     }
   ]

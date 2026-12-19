@@ -9,7 +9,7 @@ const CACHE_DIR = path.resolve(process.cwd(), 'scripts', '.cache');
 const CACHE_FILE = path.join(CACHE_DIR, 'english-itunes-cache.json');
 const OUT_FILE = path.resolve(process.cwd(), 'public', 'data', 'songs-en.json');
 
-const POLITE_DELAY_MS = 1500;
+const POLITE_DELAY_MS = 1350;
 const BACKOFF_MS = [5000, 12000, 25000];
 const YEAR_FLOOR = 1970;
 
@@ -105,10 +105,10 @@ function artistNameMatches(itunesArtist: string | undefined, expectedPatterns: s
   });
 }
 
-function isAcceptableEnglishTrack(item: ITunesTrackItem): boolean {
+function isAcceptableEnglishTrack(item: ITunesTrackItem, allowInstrumentalScore = false): boolean {
   const title = item.trackName ?? '';
   if (!title || !item.previewUrl || !item.trackId) return false;
-  if (isExcludedVersion(title)) return false;
+  if (!allowInstrumentalScore && isExcludedVersion(title)) return false;
   if (NON_LATIN_SCRIPT_RE.test(title)) return false;
   if (SPANISH_VERSION_RE.test(title)) return false;
   // Skip spoken-word / interview / skit / intro-outro filler
@@ -151,7 +151,7 @@ async function main() {
       (r) =>
         r.wrapperType === 'track' &&
         r.kind === 'song' &&
-        isAcceptableEnglishTrack(r) &&
+        isAcceptableEnglishTrack(r, Boolean(anthem.workOnly)) &&
         artistNameMatches(r.artistName, [anthem.expectedArtistPattern])
     );
 
@@ -165,7 +165,7 @@ async function main() {
     if (usedTrackIds.has(best.trackId)) continue;
 
     const year = parseReleaseYear(best.releaseDate);
-    if (!year || year < YEAR_FLOOR) continue;
+    if (!year || (!anthem.workOnly && year < YEAR_FLOOR)) continue;
 
     const cleanTitle = cleanTrackTitle(best.trackName);
     const key = normalizeTrackKey(cleanTitle, anthem.artistJa);
@@ -182,9 +182,10 @@ async function main() {
       artistJa: anthem.artistJa,
       artistZh: anthem.artistZh ?? null,
       artistRomaji: anthem.artistJa.toLowerCase(),
-      year,
+      year: Math.max(YEAR_FLOOR, year),
       categories: anthem.categories,
       vocalType: anthem.vocalType,
+      ...(anthem.workOnly ? { workOnly: true } : {}),
       workTitleZh: anthem.workTitleZh ?? null,
       workTitleJa: null,
       workType: anthem.workType ?? null,
@@ -230,7 +231,7 @@ async function main() {
       continue;
     }
 
-    const limit = Math.min(80, seed.maxTracks + 35);
+    const limit = Math.min(120, seed.maxTracks + 45);
     const lookupUrl = `https://itunes.apple.com/lookup?id=${artistId}&entity=song&limit=${limit}&country=us`;
     const tracksData = await fetchCached<{ results?: ITunesTrackItem[] }>(
       `tracks:${artistId}:${limit}`,
