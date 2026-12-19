@@ -80,7 +80,11 @@ export function MultiplayerLobby({
     for (const s of songs) {
       if (!activeLangs.includes(s.language ?? 'ja')) continue;
       if (s.year < effectiveMin || s.year > room.settings.yearMax) continue;
-      if (room.settings.answerMode === 'work' && !s.workTitleZh) continue;
+      if (room.settings.answerMode === 'work') {
+        if (!s.workTitleZh) continue;
+      } else if (s.workOnly) {
+        continue;
+      }
       const cur = map.get(s.artistJa) ?? { artistJa: s.artistJa, artistZh: s.artistZh, count: 0 };
       cur.count += 1;
       map.set(s.artistJa, cur);
@@ -105,7 +109,11 @@ export function MultiplayerLobby({
     return songs.filter((s) => {
       if (!activeLangs.includes(s.language ?? 'ja')) return false;
       if (s.year < effectiveMin || s.year > room.settings.yearMax) return false;
-      if (room.settings.answerMode === 'work' && !s.workTitleZh) return false;
+      if (room.settings.answerMode === 'work') {
+        if (!s.workTitleZh) return false;
+      } else if (s.workOnly) {
+        return false;
+      }
       if (room.settings.scopeType === 'artist') {
         return room.settings.artists.includes(s.artistJa);
       }
@@ -328,7 +336,7 @@ export function MultiplayerLobby({
                     className={`seg-btn ${room.settings.answerMode === m ? 'active' : ''}`}
                     onClick={() => onUpdateSettings({ answerMode: m })}
                   >
-                    {m === 'choice' ? '選擇題' : m === 'typing' ? '智能打字' : '猜動畫／日劇'}
+                    {m === 'choice' ? '選擇題' : m === 'typing' ? '智能打字' : '🎬 猜動漫／劇名／電影'}
                   </button>
                 ))}
               </div>

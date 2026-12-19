@@ -298,4 +298,44 @@ describe('src/lib/singlePlayer', () => {
     const yueRound = res.session.rounds.find((r) => r.song.language === 'yue')!;
     expect(yueRound.choices.every((c) => c.value.startsWith('yue-'))).toBe(true);
   });
+
+  it('excludes workOnly OST/BGM tracks from normal/daily modes but includes them in work mode', () => {
+    const songs: Song[] = [
+      ...Array.from({ length: 6 }, (_, i) =>
+        makeSong({ id: `norm-${i}`, language: 'ja', categories: ['anime'], workTitleZh: null })
+      ),
+      ...Array.from({ length: 4 }, (_, i) =>
+        makeSong({
+          id: `bgm-${i}`,
+          language: 'ja',
+          categories: ['anime'],
+          workOnly: true,
+          workTitleZh: `作品_${i}`,
+          workType: 'anime',
+        })
+      ),
+    ];
+
+    const normalFiltered = filterSongsForSettings(songs, {
+      ...defaultSettings,
+      answerMode: 'choice',
+      categories: ['anime'],
+    });
+    expect(normalFiltered.some((s) => s.workOnly)).toBe(false);
+
+    const typingFiltered = filterSongsForSettings(songs, {
+      ...defaultSettings,
+      answerMode: 'typing',
+      categories: ['anime'],
+    });
+    expect(typingFiltered.some((s) => s.workOnly)).toBe(false);
+
+    const workFiltered = filterSongsForSettings(songs, {
+      ...defaultSettings,
+      answerMode: 'work',
+      categories: ['anime'],
+    });
+    expect(workFiltered).toHaveLength(4);
+    expect(workFiltered.every((s) => s.workOnly)).toBe(true);
+  });
 });

@@ -81,7 +81,9 @@ export function filterSongsForSettings(songs: Song[], settings: SingleGameSettin
     if (song.year < effectiveYearMin || song.year > settings.yearMax) {
       return false;
     }
-    if (settings.answerMode === 'work' && !song.workTitleZh) {
+    if (settings.answerMode === 'work') {
+      if (!song.workTitleZh) return false;
+    } else if (song.workOnly) {
       return false;
     }
     if (settings.scopeType === 'artist') {
@@ -188,7 +190,7 @@ export function createSingleSession(
 
   if (mode === 'daily') {
     const activeLangs: SongLanguage[] = settings.languages?.length ? settings.languages : ['ja'];
-    eligible = allSongs.filter((s) => activeLangs.includes(s.language ?? 'ja'));
+    eligible = allSongs.filter((s) => !s.workOnly && activeLangs.includes(s.language ?? 'ja'));
     distractorPool = eligible;
     selectedSongs = pickDailySongs(eligible, effectiveDateKey!, 5);
   } else {
@@ -205,7 +207,7 @@ export function createSingleSession(
               activeLangs.includes(s.language ?? 'ja') &&
               s.year >= effectiveYearMin &&
               s.year <= settings.yearMax &&
-              (settings.answerMode !== 'work' || Boolean(s.workTitleZh))
+              (settings.answerMode === 'work' ? Boolean(s.workTitleZh) : !s.workOnly)
           )
         : eligible;
 

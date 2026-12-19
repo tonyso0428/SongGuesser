@@ -260,7 +260,9 @@ export class RoomEngine {
       if (song.year < effectiveYearMin || song.year > this.settings.yearMax) {
         return false;
       }
-      if (this.settings.answerMode === 'work' && !song.workTitleZh) {
+      if (this.settings.answerMode === 'work') {
+        if (!song.workTitleZh) return false;
+      } else if (song.workOnly) {
         return false;
       }
       if (this.settings.scopeType === 'artist') {
@@ -278,7 +280,7 @@ export class RoomEngine {
               activeLangs.includes(s.language ?? 'ja') &&
               s.year >= effectiveYearMin &&
               s.year <= this.settings.yearMax &&
-              (this.settings.answerMode !== 'work' || Boolean(s.workTitleZh))
+              (this.settings.answerMode === 'work' ? Boolean(s.workTitleZh) : !s.workOnly)
           )
         : eligible;
 

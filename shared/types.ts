@@ -96,6 +96,7 @@ export interface Song {
   year: number;
   categories: SongCategory[];
   vocalType?: VocalType;
+  workOnly?: boolean; // Exclusive to 'work' (猜作品名) mode; excluded from normal song guessing
   workTitleZh: string | null;
   workTitleJa: string | null;
   workType: WorkType;

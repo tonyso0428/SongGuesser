@@ -1,52 +1,52 @@
 {
-  "generatedAt": "2026-12-18T07:51:31.911Z",
-  "totalSongs": 10258,
+  "generatedAt": "2026-12-19T05:27:46.638Z",
+  "totalSongs": 10337,
   "languages": [
     {
       "language": "ja",
       "file": "/data/songs-ja.json",
-      "totalSongs": 3769,
-      "artistCount": 170,
-      "yearMin": 1991,
+      "totalSongs": 3798,
+      "artistCount": 190,
+      "yearMin": 1990,
       "yearMax": 2026,
       "categoryCounts": {
-        "jpop": 2119,
+        "jpop": 2118,
         "citypop": 219,
-        "anime": 829,
-        "band": 1502,
+        "anime": 856,
+        "band": 1501,
         "vocaloid": 428,
         "vtuber_utaite": 338,
-        "drama": 162
+        "drama": 165
       }
     },
     {
       "language": "yue",
       "file": "/data/songs-yue.json",
-      "totalSongs": 2498,
-      "artistCount": 93,
+      "totalSongs": 2514,
+      "artistCount": 108,
       "yearMin": 1977,
       "yearMax": 2026,
       "categoryCounts": {
-        "canto_new": 860,
+        "canto_new": 859,
         "canto_band": 444,
-        "canto_ost": 38,
         "canto_ktv": 1329,
+        "canto_ost": 38,
         "canto_classic": 309
       }
     },
     {
       "language": "zh",
       "file": "/data/songs-zh.json",
-      "totalSongs": 3991,
-      "artistCount": 123,
+      "totalSongs": 4025,
+      "artistCount": 158,
       "yearMin": 1980,
       "yearMax": 2026,
       "categoryCounts": {
-        "mando_new": 1006,
-        "mando_band": 861,
-        "mando_ost": 92,
-        "mando_ktv": 2537,
-        "mando_classic": 448
+        "mando_new": 1005,
+        "mando_band": 858,
+        "mando_ost": 78,
+        "mando_ktv": 2533,
+        "mando_classic": 447
       }
     }
   ]

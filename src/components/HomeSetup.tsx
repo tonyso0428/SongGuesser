@@ -119,7 +119,11 @@ export function HomeSetup({
     for (const s of songs) {
       if (!settings.languages.includes(s.language ?? 'ja')) continue;
       if (s.year < effectiveMin || s.year > settings.yearMax) continue;
-      if (settings.answerMode === 'work' && !s.workTitleZh) continue;
+      if (settings.answerMode === 'work') {
+        if (!s.workTitleZh) continue;
+      } else if (s.workOnly) {
+        continue;
+      }
       const cur = map.get(s.artistJa) ?? {
         artistJa: s.artistJa,
         artistZh: s.artistZh,
@@ -500,7 +504,7 @@ export function HomeSetup({
                   className={`seg-btn ${settings.answerMode === 'work' ? 'active' : ''}`}
                   onClick={() => onChangeSettings({ ...settings, answerMode: 'work' })}
                 >
-                  猜動畫／日劇名
+                  🎬 猜動漫／劇名／電影
                 </button>
               </div>
 

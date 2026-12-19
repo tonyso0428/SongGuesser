@@ -139,12 +139,16 @@ export function useCatalog(selectedLanguages: SongLanguage[]): CatalogState {
     return out;
   }, [selectedLanguages, loadedShards]);
 
-  const searchIndex = useMemo(() => buildSearchIndex(songs), [songs]);
+  const searchIndex = useMemo(
+    () => buildSearchIndex(songs.filter((s) => !s.workOnly)),
+    [songs]
+  );
 
   const categoryCounts = useMemo(() => {
     const counts = {} as Record<SongCategory, number>;
     for (const c of ALL_CATEGORIES) counts[c] = 0;
     for (const s of songs) {
+      if (s.workOnly) continue;
       for (const c of s.categories) {
         if (c in counts) counts[c] += 1;
       }
