@@ -7,7 +7,7 @@ const COOLDOWN_STORAGE_KEY = 'cooldownState';
 
 export class RoomDO {
   private engine: RoomEngine | null = null;
-  private cooldownLoaded = false;
+  private cooldownLoadPromise: Promise<void> | null = null;
   private sockets = new Map<WebSocket, string>();
   private shardCache = new Map<SongLanguage, Song[]>();
 
@@ -20,17 +20,20 @@ export class RoomDO {
     return this.engine;
   }
 
-  private async ensureCooldownLoaded(engine: RoomEngine): Promise<void> {
-    if (this.cooldownLoaded) return;
-    this.cooldownLoaded = true;
-    try {
-      const saved = await this.ctx.storage.get<CooldownState>(COOLDOWN_STORAGE_KEY);
-      if (saved) {
-        engine.loadCooldownState(saved);
-      }
-    } catch {
-      // Non-fatal: continue with fresh in-memory cooldown state
+  private ensureCooldownLoaded(engine: RoomEngine): Promise<void> {
+    if (!this.cooldownLoadPromise) {
+      this.cooldownLoadPromise = (async () => {
+        try {
+          const saved = await this.ctx.storage.get<CooldownState>(COOLDOWN_STORAGE_KEY);
+          if (saved) {
+            engine.loadCooldownState(saved);
+          }
+        } catch {
+          // Non-fatal: continue with fresh in-memory cooldown state
+        }
+      })();
     }
+    return this.cooldownLoadPromise;
   }
 
   private async persistCooldown(): Promise<void> {
