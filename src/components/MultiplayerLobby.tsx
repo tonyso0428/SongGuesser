@@ -1,14 +1,19 @@
 import { useMemo, useState } from 'react';
 import {
-  LANGUAGE_YEAR_FLOOR,
-  matchesDifficultyFilter,
   type CatalogIndex,
-  type DifficultyFilter,
   type RoomPublicState,
   type RoomSettings,
   type Song,
-  type SongLanguage,
 } from '../../shared/types';
+import {
+  buildBaseScopePool,
+  DIFFICULTY_PRESETS,
+  filterAndWeightPool,
+  HARD_VARIANT_ORDER,
+  MAIN_DIFFICULTY_ORDER,
+  resolveDifficulty,
+  type NamedDifficultyPreset,
+} from '../../shared/difficulty';
 import { sharedAudioController } from '../lib/audio';
 import { computeCooldownWindow } from '../../shared/cooldown';
 import { QuickPlayPresets, type QuickPlayPreset } from './QuickPlayPresets';
@@ -44,34 +49,72 @@ export function MultiplayerLobby({
   const me = room.players.find((p) => p.id === playerId);
   const inviteUrl = `${window.location.origin}/?room=${room.code}`;
 
-  const activeLangs: SongLanguage[] = room.settings.languages?.length
-    ? room.settings.languages
-    : ['ja'];
-
-  const minYearFloor = useMemo(
-    () => Math.min(...activeLangs.map((l) => LANGUAGE_YEAR_FLOOR[l] ?? 1990)),
-    [activeLangs]
+  const baseScopeSongs = useMemo(
+    () => buildBaseScopePool(songs, room.settings),
+    [
+      songs,
+      room.settings.languages,
+      room.settings.scopeType,
+      room.settings.categories,
+      room.settings.artists,
+      room.settings.yearMin,
+      room.settings.yearMax,
+      room.settings.answerMode,
+    ]
   );
 
-  const eligibleCount = useMemo(() => {
-    const effectiveMin = Math.max(minYearFloor, room.settings.yearMin);
-    return songs.filter((s) => {
-      if (!activeLangs.includes(s.language ?? 'ja')) return false;
-      if (s.year < effectiveMin || s.year > room.settings.yearMax) return false;
-      if (room.settings.answerMode === 'work') {
-        if (!s.workTitleZh) return false;
-      } else if (s.workOnly) {
-        return false;
-      }
-      if (!matchesDifficultyFilter(s, room.settings.difficultyFilter)) {
-        return false;
-      }
-      if (room.settings.scopeType === 'artist') {
-        return room.settings.artists.includes(s.artistJa);
-      }
-      return s.categories.some((c) => room.settings.categories.includes(c));
-    }).length;
-  }, [songs, activeLangs, minYearFloor, room.settings]);
+  const poolStats = useMemo(
+    () => filterAndWeightPool(baseScopeSongs, room.settings, songs),
+    [
+      baseScopeSongs,
+      songs,
+      room.settings.languages,
+      room.settings.scopeType,
+      room.settings.artistDistractorMode,
+      room.settings.yearMin,
+      room.settings.yearMax,
+      room.settings.answerMode,
+      room.settings.optionCount,
+      room.settings.difficultyPreset,
+      room.settings.breadth,
+      room.settings.depth,
+      room.settings.difficultyFilter,
+    ]
+  );
+
+  const eligibleCount = poolStats.eligible.length;
+  const distinctDistractorWorkCount = useMemo(
+    () => new Set(poolStats.distractorPool.map((s) => s.workTitleZh).filter(Boolean)).size,
+    [poolStats.distractorPool]
+  );
+  const canStartMulti =
+    eligibleCount >= 1 &&
+    (room.settings.answerMode === 'work'
+      ? distinctDistractorWorkCount >= room.settings.optionCount
+      : room.settings.answerMode === 'typing'
+        ? true
+        : poolStats.distractorPool.length >= room.settings.optionCount);
+
+  const resolvedDiff = useMemo(() => resolveDifficulty(room.settings), [
+    room.settings.difficultyPreset,
+    room.settings.breadth,
+    room.settings.depth,
+    room.settings.difficultyFilter,
+  ]);
+  const isHardFamily =
+    resolvedDiff.preset === 'hard' ||
+    resolvedDiff.preset === 'hard_breadth' ||
+    resolvedDiff.preset === 'hard_depth';
+
+  const applyDifficultyPreset = (presetKey: NamedDifficultyPreset) => {
+    if (!isHost) return;
+    const p = DIFFICULTY_PRESETS[presetKey];
+    onUpdateSettings({
+      difficultyPreset: p.id,
+      breadth: p.breadth,
+      depth: p.depth,
+    });
+  };
 
   const handleCopyInvite = async () => {
     try {
@@ -108,7 +151,17 @@ export function MultiplayerLobby({
 
   const handleRulePatch = (patch: Partial<SharedRuleValues>) => {
     if (!isHost) return;
-    setActivePresetId(null);
+    const touchesScope =
+      patch.languages !== undefined ||
+      patch.scopeType !== undefined ||
+      patch.categories !== undefined ||
+      patch.artists !== undefined ||
+      patch.yearMin !== undefined ||
+      patch.yearMax !== undefined ||
+      patch.answerMode !== undefined;
+    if (touchesScope) {
+      setActivePresetId(null);
+    }
     onUpdateSettings(patch as Partial<RoomSettings>);
   };
 
@@ -184,32 +237,68 @@ export function MultiplayerLobby({
             />
 
             <div
-              className="section-head-row"
+              className="difficulty-bar-wrap"
               style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)' }}
             >
-              <span className="field-label" style={{ margin: 0 }}>
-                🎚️ 曲目熱門度（難度）
-              </span>
-              <div className="segmented-row" role="radiogroup" aria-label="曲目熱門度難度">
-                {(
-                  [
-                    { id: 'easy', label: '🌟 簡單 · 超熱門' },
-                    { id: 'normal', label: '🎯 中等 · 熱門為主' },
-                    { id: 'hard', label: '🔥 困難 · 偏冷門' },
-                    { id: 'all', label: '🎲 全部混合' },
-                  ] as Array<{ id: DifficultyFilter; label: string }>
-                ).map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    disabled={!isHost}
-                    className={`seg-btn ${(room.settings.difficultyFilter ?? 'all') === d.id ? 'active' : ''}`}
-                    onClick={() => onUpdateSettings({ difficultyFilter: d.id })}
-                  >
-                    {d.label}
-                  </button>
-                ))}
+              <div className="section-head-row">
+                <span className="field-label" style={{ margin: 0 }}>
+                  🎚️ 題庫難度（闊度 × 深度）
+                </span>
+                <div className="segmented-row" role="radiogroup" aria-label="題庫難度等級">
+                  {MAIN_DIFFICULTY_ORDER.map((id) => {
+                    const p = DIFFICULTY_PRESETS[id];
+                    const active = id === 'hard' ? isHardFamily : resolvedDiff.preset === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        disabled={!isHost}
+                        className={`seg-btn ${active ? 'active' : ''}`}
+                        onClick={() => applyDifficultyPreset(id)}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                  {resolvedDiff.preset === 'custom' && (
+                    <span className="summary-pill accent">
+                      🎛️ 自訂 ({resolvedDiff.breadth}/{resolvedDiff.depth})
+                    </span>
+                  )}
+                </div>
               </div>
+
+              {isHardFamily && (
+                <div className="hard-subvariant-row" role="radiogroup" aria-label="困難模式流派">
+                  <span className="muted-sm">困難流派：</span>
+                  {HARD_VARIANT_ORDER.map((vid) => {
+                    const vp = DIFFICULTY_PRESETS[vid];
+                    const label =
+                      vid === 'hard'
+                        ? `⚖️ 均衡困難（闊${vp.breadth} · 深${vp.depth}）`
+                        : vid === 'hard_breadth'
+                          ? `🌐 廣度困難：多歌手代表作（闊${vp.breadth} · 深${vp.depth}）`
+                          : `💿 深度困難：巨星全專輯冷門曲（闊${vp.breadth} · 深${vp.depth}）`;
+                    return (
+                      <button
+                        key={vid}
+                        type="button"
+                        disabled={!isHost}
+                        className={`chip ${resolvedDiff.preset === vid ? 'active' : ''}`}
+                        onClick={() => applyDifficultyPreset(vid)}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <p className="muted-sm" style={{ margin: '6px 0 0' }}>
+                常態分佈題池：已解鎖 {poolStats.unlockedArtistCount.toLocaleString()} /{' '}
+                {poolStats.totalScopeArtistCount.toLocaleString()} 位歌手 · 共{' '}
+                {eligibleCount.toLocaleString()} 首歌（進階自訂可微調 0–100 闊度與深度）
+              </p>
             </div>
           </section>
 
@@ -219,6 +308,8 @@ export function MultiplayerLobby({
             songs={songs}
             catalogIndex={catalogIndex}
             eligibleCount={eligibleCount}
+            unlockedArtistCount={poolStats.unlockedArtistCount}
+            totalScopeArtistCount={poolStats.totalScopeArtistCount}
             disabled={!isHost}
             onPatch={handleRulePatch}
           />
@@ -238,7 +329,7 @@ export function MultiplayerLobby({
                 type="button"
                 className="btn-primary"
                 style={{ minWidth: 190 }}
-                disabled={eligibleCount < 1}
+                disabled={!canStartMulti}
                 onClick={async () => {
                   await sharedAudioController.unlock();
                   onStartGame();

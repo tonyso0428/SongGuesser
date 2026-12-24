@@ -1,7 +1,6 @@
 import {
   CATEGORIES_BY_LANGUAGE,
   LANGUAGE_YEAR_FLOOR,
-  matchesDifficultyFilter,
   type ChoiceOption,
   type PublicRoundPrompt,
   type RoomPlayer,
@@ -12,6 +11,12 @@ import {
   type Song,
   type SongLanguage,
 } from '../shared/types';
+import {
+  buildBaseScopePool,
+  DIFFICULTY_PRESETS,
+  filterAndWeightPool,
+  resolveDifficulty,
+} from '../shared/difficulty';
 import { calculateMultiplayerScore } from '../shared/scoring';
 import { orderDistractorCandidates } from '../shared/distractors';
 import { createSeededRng } from '../shared/prng';
@@ -79,6 +84,9 @@ export class RoomEngine {
     timeLimitSec: 20,
     smartDistractors: true,
     difficultyFilter: 'normal',
+    difficultyPreset: 'normal',
+    breadth: DIFFICULTY_PRESETS.normal.breadth,
+    depth: DIFFICULTY_PRESETS.normal.depth,
   };
 
   private players = new Map<string, RoomPlayer>();
@@ -206,9 +214,42 @@ export class RoomEngine {
     if (playerId !== this.hostId || this.phase !== 'LOBBY') return;
     const nextLangs = patch.languages?.length ? patch.languages : this.settings.languages;
     const minFloor = Math.min(...nextLangs.map((l) => LANGUAGE_YEAR_FLOOR[l] ?? 1990));
+
+    const touchedDifficulty =
+      patch.difficultyPreset !== undefined ||
+      patch.breadth !== undefined ||
+      patch.depth !== undefined ||
+      patch.difficultyFilter !== undefined;
+
+    let diffPatch: Partial<RoomSettings> = {};
+    if (touchedDifficulty) {
+      const resolved = resolveDifficulty({
+        difficultyPreset: patch.difficultyPreset,
+        breadth:
+          patch.breadth !== undefined
+            ? patch.breadth
+            : patch.depth !== undefined
+              ? this.settings.breadth
+              : undefined,
+        depth:
+          patch.depth !== undefined
+            ? patch.depth
+            : patch.breadth !== undefined
+              ? this.settings.depth
+              : undefined,
+        difficultyFilter: patch.difficultyFilter,
+      });
+      diffPatch = {
+        difficultyPreset: resolved.preset,
+        breadth: resolved.breadth,
+        depth: resolved.depth,
+      };
+    }
+
     this.settings = {
       ...this.settings,
       ...patch,
+      ...diffPatch,
       languages: nextLangs,
       yearMin: Math.max(minFloor, patch.yearMin ?? this.settings.yearMin),
       yearMax: Math.min(2026, patch.yearMax ?? this.settings.yearMax),
@@ -283,40 +324,10 @@ export class RoomEngine {
     }
 
     const activeLangs: SongLanguage[] = this.settings.languages?.length ? this.settings.languages : ['ja'];
-    const minFloor = Math.min(...activeLangs.map((l) => LANGUAGE_YEAR_FLOOR[l] ?? 1990));
-    const effectiveYearMin = Math.max(minFloor, this.settings.yearMin);
-
-    const eligible = catalog.filter((song) => {
-      if (!activeLangs.includes(song.language ?? 'ja')) return false;
-      if (song.year < effectiveYearMin || song.year > this.settings.yearMax) {
-        return false;
-      }
-      if (this.settings.answerMode === 'work') {
-        if (!song.workTitleZh) return false;
-      } else if (song.workOnly) {
-        return false;
-      }
-      if (!matchesDifficultyFilter(song, this.settings.difficultyFilter)) {
-        return false;
-      }
-      if (this.settings.scopeType === 'artist') {
-        return this.settings.artists.length > 0
-          ? this.settings.artists.includes(song.artistJa)
-          : false;
-      }
-      return song.categories.some((c) => this.settings.categories.includes(c));
-    });
-
-    const distractorPool =
-      this.settings.scopeType === 'artist' && this.settings.artistDistractorMode === 'normal'
-        ? catalog.filter(
-            (s) =>
-              activeLangs.includes(s.language ?? 'ja') &&
-              s.year >= effectiveYearMin &&
-              s.year <= this.settings.yearMax &&
-              (this.settings.answerMode === 'work' ? Boolean(s.workTitleZh) : !s.workOnly)
-          )
-        : eligible;
+    const baseScope = buildBaseScopePool(catalog, this.settings);
+    const filtered = filterAndWeightPool(baseScope, this.settings, catalog);
+    const eligible = filtered.eligible;
+    const distractorPool = filtered.distractorPool;
 
     if (this.settings.answerMode === 'work') {
       const distinctWorks = new Set(distractorPool.map((s) => s.workTitleZh).filter(Boolean));
@@ -328,16 +339,19 @@ export class RoomEngine {
       }
     }
 
-    const minNeeded =
-      this.settings.scopeType === 'artist' && this.settings.artistDistractorMode === 'normal'
-        ? 1
-        : this.settings.answerMode === 'typing'
-          ? 4
-          : this.settings.optionCount;
-    if (eligible.length < minNeeded) {
+    if (eligible.length < 1) {
       return {
         ok: false,
-        error: `目前篩選條件僅有 ${eligible.length} 首歌，請放寬分類或年代範圍`,
+        error: '目前篩選條件沒有符合的歌曲，請放寬分類、年代或闊度／深度範圍',
+      };
+    }
+
+    const minDistractors =
+      this.settings.answerMode === 'typing' ? 1 : this.settings.optionCount;
+    if (distractorPool.length < minDistractors) {
+      return {
+        ok: false,
+        error: `目前篩選條件僅有 ${distractorPool.length} 首歌，請放寬分類或年代範圍`,
       };
     }
 
@@ -352,6 +366,7 @@ export class RoomEngine {
       categories: this.settings.categories,
       cooldownState: this.cooldownState,
       rng,
+      weightsById: filtered.weightsById,
     });
 
     this.rounds = picked.map((song) => ({

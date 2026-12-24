@@ -116,6 +116,7 @@ export interface PickSongsWithCooldownParams {
   categories: SongCategory[];
   cooldownState: CooldownState;
   rng: () => number;
+  weightsById?: ReadonlyMap<string, number>;
 }
 
 /**
@@ -125,7 +126,7 @@ export interface PickSongsWithCooldownParams {
  *   3. `inCooldown` (strict LRU oldest-first fallback, only if Tier 1 + Tier 2 < targetCount)
  */
 export function pickSongsWithCooldown(params: PickSongsWithCooldownParams): Song[] {
-  const { eligible, scopeType, activeLangs, categories, cooldownState, rng } = params;
+  const { eligible, scopeType, activeLangs, categories, cooldownState, rng, weightsById } = params;
   const target = Math.min(params.targetCount, eligible.length);
   if (target <= 0) return [];
 
@@ -134,9 +135,9 @@ export function pickSongsWithCooldown(params: PickSongsWithCooldownParams): Song
   const drawFromTier = (tier: Song[], needed: number): Song[] => {
     if (needed <= 0 || tier.length === 0) return [];
     if (scopeType === 'categories') {
-      return pickBalancedMultiLanguageSongs(tier, activeLangs, categories, needed, rng);
+      return pickBalancedMultiLanguageSongs(tier, activeLangs, categories, needed, rng, weightsById);
     }
-    return weightedShuffleSongs(tier, rng).slice(0, Math.min(needed, tier.length));
+    return weightedShuffleSongs(tier, rng, weightsById).slice(0, Math.min(needed, tier.length));
   };
 
   const picked: Song[] = [];
@@ -177,17 +178,18 @@ export function pickReplacementWithCooldown(
   eligible: Song[],
   excludeIds: Set<string>,
   cooldownState: CooldownState,
-  rng: () => number
+  rng: () => number,
+  weightsById?: ReadonlyMap<string, number>
 ): Song | null {
   const candidates = eligible.filter((s) => !excludeIds.has(s.id));
   if (candidates.length === 0) return null;
 
   const { neverPlayed, agedOut, inCooldown } = partitionByCooldown(candidates, cooldownState);
   if (neverPlayed.length > 0) {
-    return weightedShuffleSongs(neverPlayed, rng)[0];
+    return weightedShuffleSongs(neverPlayed, rng, weightsById)[0];
   }
   if (agedOut.length > 0) {
-    return weightedShuffleSongs(agedOut, rng)[0];
+    return weightedShuffleSongs(agedOut, rng, weightsById)[0];
   }
   return inCooldown[0] ?? null;
 }

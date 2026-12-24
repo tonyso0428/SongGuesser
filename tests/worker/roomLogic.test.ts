@@ -330,4 +330,45 @@ describe('worker/roomLogic', () => {
       expect(game1Set.has(id)).toBe(false);
     }
   });
+
+  it('supports updating breadth/depth settings and starts cleanly at B=0, D=0 with 4 choices', () => {
+    const rankedCatalog: Song[] = [];
+    for (let a = 1; a <= 10; a++) {
+      for (let s = 1; s <= 6; s++) {
+        rankedCatalog.push({
+          ...mockCatalog[0],
+          id: `mp-a${a}-s${s}`,
+          itunesTrackId: 7000 + a * 100 + s,
+          titleJa: `MP曲_${a}_${s}`,
+          artistJa: `MP歌手_${a}`,
+          categories: ['jpop'],
+          artistRank: a,
+          songRank: s,
+        });
+      }
+    }
+
+    const engine = new RoomEngine('BD00', 'seed-bd00');
+    engine.joinPlayer('p1', '房主', 1000);
+    engine.updateSettings('p1', {
+      categories: ['jpop'],
+      questionCount: 10,
+      optionCount: 4,
+      breadth: 0,
+      depth: 0,
+    });
+
+    const snapLobby = engine.getPublicSnapshot(1000);
+    expect(snapLobby.settings.breadth).toBe(0);
+    expect(snapLobby.settings.depth).toBe(0);
+    expect(snapLobby.settings.difficultyPreset).toBe('custom');
+
+    const start = engine.startGame('p1', rankedCatalog, 1000);
+    expect(start.ok).toBe(true);
+    engine.onAlarm(3000);
+    const snapPlaying = engine.getPublicSnapshot(3500);
+    expect(snapPlaying.currentRound?.totalRounds).toBe(1);
+    expect(snapPlaying.currentRound?.options).toHaveLength(4);
+    expect(engine.getCurrentAnswerValue()).toBe('mp-a1-s1');
+  });
 });

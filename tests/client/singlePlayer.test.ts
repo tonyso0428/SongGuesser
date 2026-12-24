@@ -543,4 +543,87 @@ describe('src/lib/singlePlayer', () => {
     const all = filterSongsForSettings(songs, { ...defaultSettings, difficultyFilter: 'all' });
     expect(all).toHaveLength(6);
   });
+
+  it('allows starting a 1-round 4-choice session at extreme B=0, D=0 by widening distractorPool', () => {
+    const rankedCatalog: Song[] = [];
+    for (let a = 1; a <= 10; a++) {
+      for (let s = 1; s <= 6; s++) {
+        rankedCatalog.push(
+          makeSong({
+            id: `rk-a${a}-s${s}`,
+            artistJa: `Star_${a}`,
+            titleJa: `Hit_${a}_${s}`,
+            categories: ['jpop'],
+            artistRank: a,
+            songRank: s,
+            difficulty: a <= 2 && s <= 2 ? 1 : 2,
+          })
+        );
+      }
+    }
+
+    const res = createSingleSession(
+      rankedCatalog,
+      {
+        ...defaultSettings,
+        categories: ['jpop'],
+        questionCount: 10,
+        optionCount: 4,
+        difficultyPreset: 'custom',
+        breadth: 0,
+        depth: 0,
+      },
+      'classic',
+      undefined,
+      createCooldownState(),
+      'extreme-zero'
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.session.rounds).toHaveLength(1);
+    expect(res.session.rounds[0].song.id).toBe('rk-a1-s1');
+    expect(res.session.rounds[0].choices).toHaveLength(4);
+    expect(res.session.rounds[0].choices.some((c) => c.value === 'rk-a1-s1')).toBe(true);
+  });
+
+  it('produces distinct pools for hard_breadth (85/20) vs hard_depth (20/85)', () => {
+    const rankedCatalog: Song[] = [];
+    for (let a = 1; a <= 20; a++) {
+      for (let s = 1; s <= 20; s++) {
+        rankedCatalog.push(
+          makeSong({
+            id: `bd-a${a}-s${s}`,
+            artistJa: `Artist_${a}`,
+            titleJa: `Track_${a}_${s}`,
+            categories: ['jpop'],
+            artistRank: a,
+            songRank: s,
+          })
+        );
+      }
+    }
+
+    const breadthPool = filterSongsForSettings(rankedCatalog, {
+      ...defaultSettings,
+      categories: ['jpop'],
+      difficultyPreset: 'hard_breadth',
+      breadth: 85,
+      depth: 20,
+    });
+    const depthPool = filterSongsForSettings(rankedCatalog, {
+      ...defaultSettings,
+      categories: ['jpop'],
+      difficultyPreset: 'hard_depth',
+      breadth: 20,
+      depth: 85,
+    });
+
+    const breadthArtists = new Set(breadthPool.map((s) => s.artistJa));
+    const depthArtists = new Set(depthPool.map((s) => s.artistJa));
+    const maxBreadthSongRank = Math.max(...breadthPool.map((s) => s.songRank ?? 0));
+    const maxDepthSongRank = Math.max(...depthPool.map((s) => s.songRank ?? 0));
+
+    expect(breadthArtists.size).toBeGreaterThan(depthArtists.size * 3);
+    expect(maxDepthSongRank).toBeGreaterThan(maxBreadthSongRank * 3);
+  });
 });

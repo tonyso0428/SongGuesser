@@ -122,6 +122,8 @@ export interface Song {
   artworkUrl: string;
   appleMusicUrl: string;
   difficulty: 1 | 2 | 3;
+  artistRank?: number;
+  songRank?: number;
 }
 
 export interface CatalogLanguageSummary {
@@ -145,6 +147,15 @@ export type ClipPosition = 'random' | 'chorus';
 export type OptionCount = 4 | 6 | 9;
 export type ArtistDistractorMode = 'artist_only' | 'normal';
 export type DifficultyFilter = 'all' | 'easy' | 'normal' | 'hard';
+export type DifficultyPreset =
+  | 'easy'
+  | 'normal'
+  | 'hard'
+  | 'hard_breadth'
+  | 'hard_depth'
+  | 'extreme'
+  | 'hell'
+  | 'custom';
 
 export function matchesDifficultyFilter(song: Song, filter?: DifficultyFilter): boolean {
   if (!filter || filter === 'all') return true;
@@ -170,6 +181,9 @@ export interface SingleGameSettings {
   timeLimitSec: 0 | 10 | 15 | 20 | 30;
   smartDistractors: boolean;
   difficultyFilter?: DifficultyFilter;
+  difficultyPreset?: DifficultyPreset;
+  breadth?: number;
+  depth?: number;
 }
 
 export interface RoomSettings {
@@ -188,6 +202,9 @@ export interface RoomSettings {
   timeLimitSec: 15 | 20 | 30;
   smartDistractors: boolean;
   difficultyFilter?: DifficultyFilter;
+  difficultyPreset?: DifficultyPreset;
+  breadth?: number;
+  depth?: number;
 }
 
 export type RoundPhase = 'LOBBY' | 'LOADING' | 'PLAYING' | 'REVEAL' | 'FINISHED';

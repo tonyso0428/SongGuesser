@@ -1,6 +1,5 @@
 import {
-  LANGUAGE_YEAR_FLOOR,
-  matchesDifficultyFilter,
+  ALL_CATEGORIES,
   type AnswerMode,
   type ChoiceOption,
   type OptionCount,
@@ -8,6 +7,7 @@ import {
   type Song,
   type SongLanguage,
 } from '../../shared/types';
+import { buildBaseScopePool, filterAndWeightPool } from '../../shared/difficulty';
 import { createSeededRng, getTaipeiDateKey, pickDailySongs } from '../../shared/prng';
 import { calculateSingleScore, getClipDurationMultiplier } from '../../shared/scoring';
 import { orderDistractorCandidates } from '../../shared/distractors';
@@ -56,6 +56,7 @@ export interface SingleSession {
   settings: SingleGameSettings;
   pool: Song[];
   distractorPool: Song[];
+  weightsById?: ReadonlyMap<string, number>;
   rounds: SingleRound[];
   currentIndex: number;
   phase: 'playing' | 'reveal' | 'finished';
@@ -75,30 +76,8 @@ export interface SingleSession {
 }
 
 export function filterSongsForSettings(songs: Song[], settings: SingleGameSettings): Song[] {
-  const activeLangs: SongLanguage[] = settings.languages?.length ? settings.languages : ['ja'];
-  const minFloor = Math.min(...activeLangs.map((l) => LANGUAGE_YEAR_FLOOR[l] ?? 1990));
-  const effectiveYearMin = Math.max(minFloor, settings.yearMin);
-
-  return songs.filter((song) => {
-    const lang = song.language ?? 'ja';
-    if (!activeLangs.includes(lang)) return false;
-    if (song.year < effectiveYearMin || song.year > settings.yearMax) {
-      return false;
-    }
-    if (settings.answerMode === 'work') {
-      if (!song.workTitleZh) return false;
-    } else if (song.workOnly) {
-      return false;
-    }
-    if (!matchesDifficultyFilter(song, settings.difficultyFilter)) {
-      return false;
-    }
-    if (settings.scopeType === 'artist') {
-      return settings.artists.length > 0 ? settings.artists.includes(song.artistJa) : false;
-    }
-    if (settings.categories.length === 0) return false;
-    return song.categories.some((c) => settings.categories.includes(c));
-  });
+  const base = buildBaseScopePool(songs, settings);
+  return filterAndWeightPool(base, settings, songs).eligible;
 }
 
 function pickStartOffset(position: SingleGameSettings['clipPosition'], rng: () => number): number {
@@ -196,29 +175,48 @@ export function createSingleSession(
   let eligible: Song[];
   let distractorPool: Song[];
   let selectedSongs: Song[];
+  let weightsById: Map<string, number> | undefined;
 
   if (mode === 'daily') {
     const activeLangs: SongLanguage[] = settings.languages?.length ? settings.languages : ['ja'];
-    eligible = allSongs.filter((s) => !s.workOnly && activeLangs.includes(s.language ?? 'ja'));
-    distractorPool = eligible;
+    const dailyBase = allSongs.filter(
+      (s) => !s.workOnly && activeLangs.includes(s.language ?? 'ja')
+    );
+    const hasCalibrated = dailyBase.some(
+      (s) => s.artistRank !== undefined || s.songRank !== undefined
+    );
+    if (hasCalibrated) {
+      const dailyFiltered = filterAndWeightPool(
+        dailyBase,
+        {
+          languages: activeLangs,
+          scopeType: 'categories',
+          categories: ALL_CATEGORIES,
+          artists: [],
+          yearMin: 1970,
+          yearMax: 2026,
+          answerMode: 'choice',
+          optionCount: 4,
+          breadth: 50,
+          depth: 45,
+        },
+        allSongs
+      );
+      eligible = dailyFiltered.eligible.length >= 5 ? dailyFiltered.eligible : dailyBase;
+      distractorPool =
+        dailyFiltered.distractorPool.length >= 4 ? dailyFiltered.distractorPool : dailyBase;
+    } else {
+      eligible = dailyBase;
+      distractorPool = dailyBase;
+    }
     selectedSongs = pickDailySongs(eligible, effectiveDateKey!, 5);
   } else {
-    eligible = filterSongsForSettings(allSongs, settings);
+    const baseScope = buildBaseScopePool(allSongs, settings);
+    const filtered = filterAndWeightPool(baseScope, settings, allSongs);
+    eligible = filtered.eligible;
+    distractorPool = filtered.distractorPool;
+    weightsById = filtered.weightsById;
     const activeLangs: SongLanguage[] = settings.languages?.length ? settings.languages : ['ja'];
-    const minFloor = Math.min(...activeLangs.map((l) => LANGUAGE_YEAR_FLOOR[l] ?? 1990));
-    const effectiveYearMin = Math.max(minFloor, settings.yearMin);
-
-    // In artist mode: 'artist_only' restricts choices to selected artists; 'normal' uses full year/work pool
-    distractorPool =
-      settings.scopeType === 'artist' && settings.artistDistractorMode === 'normal'
-        ? allSongs.filter(
-            (s) =>
-              activeLangs.includes(s.language ?? 'ja') &&
-              s.year >= effectiveYearMin &&
-              s.year <= settings.yearMax &&
-              (settings.answerMode === 'work' ? Boolean(s.workTitleZh) : !s.workOnly)
-          )
-        : eligible;
 
     if (settings.answerMode === 'work') {
       const distinctWorks = new Set(distractorPool.map((s) => s.workTitleZh).filter(Boolean));
@@ -229,18 +227,23 @@ export function createSingleSession(
         };
       }
     }
-    const minEligible =
-      settings.scopeType === 'artist' && settings.artistDistractorMode === 'normal'
-        ? 1
-        : settings.answerMode === 'typing'
-          ? 4
-          : Math.min(4, settings.optionCount);
-    if (eligible.length < minEligible) {
+
+    if (eligible.length < 1) {
       return {
         ok: false,
-        error: `目前篩選條件下僅有 ${eligible.length} 首歌，請放寬分類或年代範圍（至少需要 ${minEligible} 首）。`,
+        error: '目前篩選條件下沒有符合的歌曲，請放寬分類、年代或闊度／深度範圍。',
       };
     }
+
+    const minDistractors =
+      settings.answerMode === 'typing' ? 1 : Math.min(4, settings.optionCount);
+    if (distractorPool.length < minDistractors) {
+      return {
+        ok: false,
+        error: `目前篩選條件下僅有 ${distractorPool.length} 首歌，請放寬分類或年代範圍（至少需要 ${minDistractors} 首）。`,
+      };
+    }
+
     const targetCount = Math.min(settings.questionCount || 10, eligible.length);
     selectedSongs = pickSongsWithCooldown({
       eligible,
@@ -250,6 +253,7 @@ export function createSingleSession(
       categories: settings.categories,
       cooldownState: cooldownState ?? createCooldownState(),
       rng,
+      weightsById,
     });
   }
 
@@ -289,6 +293,7 @@ export function createSingleSession(
       settings: effectiveSettings,
       pool: eligible,
       distractorPool,
+      weightsById,
       rounds,
       currentIndex: 0,
       phase: 'playing',
@@ -381,7 +386,8 @@ export function usePowerUp(
       session.pool,
       usedIds,
       cooldownState ?? createCooldownState(),
-      Math.random
+      Math.random,
+      session.weightsById
     );
     if (!replacement) return session;
     const newRound: SingleRound = {

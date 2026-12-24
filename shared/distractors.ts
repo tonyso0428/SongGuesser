@@ -20,12 +20,17 @@ export function getSongPopularityWeight(song: Song): number {
  * Gives Tier 1 mega-hits higher draw priority in mixed pools while remaining
  * 100% uniform whenever all songs in the pool share the same difficulty tier.
  */
-export function weightedShuffleSongs(songs: Song[], rng: () => number): Song[] {
+export function weightedShuffleSongs(
+  songs: Song[],
+  rng: () => number,
+  weightsById?: ReadonlyMap<string, number>
+): Song[] {
   if (songs.length <= 1) return [...songs];
   return songs
     .map((song) => {
       const u = Math.max(1e-9, Math.min(1 - 1e-9, rng()));
-      const key = Math.pow(u, 1 / getSongPopularityWeight(song));
+      const weight = Math.max(1e-4, weightsById?.get(song.id) ?? getSongPopularityWeight(song));
+      const key = Math.pow(u, 1 / weight);
       return { song, key };
     })
     .sort((a, b) => b.key - a.key)
@@ -44,19 +49,26 @@ export function pickBalancedSongs(
   eligible: Song[],
   selectedCategories: SongCategory[],
   count: number,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  weightsById?: ReadonlyMap<string, number>
 ): Song[] {
   const target = Math.min(count, eligible.length);
   if (selectedCategories.length <= 1 || target <= 0) {
-    return weightedShuffleSongs(eligible, rng).slice(0, target);
+    return weightedShuffleSongs(eligible, rng, weightsById).slice(0, target);
   }
 
   const buckets = selectedCategories
-    .map((cat) => weightedShuffleSongs(eligible.filter((s) => s.categories.includes(cat)), rng))
+    .map((cat) =>
+      weightedShuffleSongs(
+        eligible.filter((s) => s.categories.includes(cat)),
+        rng,
+        weightsById
+      )
+    )
     .filter((b) => b.length > 0);
 
   if (buckets.length <= 1) {
-    return weightedShuffleSongs(eligible, rng).slice(0, target);
+    return weightedShuffleSongs(eligible, rng, weightsById).slice(0, target);
   }
 
   const picked: Song[] = [];
@@ -100,7 +112,8 @@ export function pickBalancedMultiLanguageSongs(
   selectedLanguages: SongLanguage[],
   selectedCategories: SongCategory[],
   count: number,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  weightsById?: ReadonlyMap<string, number>
 ): Song[] {
   const target = Math.min(count, eligible.length);
   if (target <= 0) return [];
@@ -110,7 +123,7 @@ export function pickBalancedMultiLanguageSongs(
   );
 
   if (activeLangs.length <= 1) {
-    return pickBalancedSongs(eligible, selectedCategories, target, rng);
+    return pickBalancedSongs(eligible, selectedCategories, target, rng, weightsById);
   }
 
   // Distribute quota evenly across selected languages, then balance categories inside each
@@ -124,7 +137,7 @@ export function pickBalancedMultiLanguageSongs(
   shuffledLangs.forEach((lang, idx) => {
     const langQuota = baseQuota + (idx < remainder ? 1 : 0);
     const langSongs = eligible.filter((s) => getSongLang(s) === lang);
-    const chosen = pickBalancedSongs(langSongs, selectedCategories, langQuota, rng);
+    const chosen = pickBalancedSongs(langSongs, selectedCategories, langQuota, rng, weightsById);
     for (const s of chosen) {
       if (!usedIds.has(s.id)) {
         usedIds.add(s.id);
@@ -137,7 +150,8 @@ export function pickBalancedMultiLanguageSongs(
   if (picked.length < target) {
     const remaining = weightedShuffleSongs(
       eligible.filter((s) => !usedIds.has(s.id)),
-      rng
+      rng,
+      weightsById
     );
     for (const s of remaining) {
       if (picked.length >= target) break;

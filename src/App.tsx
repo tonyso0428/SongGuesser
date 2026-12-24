@@ -50,6 +50,9 @@ const DEFAULT_SETTINGS: SingleGameSettings = {
   timeLimitSec: 0,
   smartDistractors: true,
   difficultyFilter: 'normal',
+  difficultyPreset: 'normal',
+  breadth: 45,
+  depth: 38,
 };
 
 export function App() {

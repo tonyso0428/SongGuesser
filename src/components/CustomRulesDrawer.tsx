@@ -9,10 +9,17 @@ import {
   type ArtistDistractorMode,
   type CatalogIndex,
   type ClipPosition,
+  type DifficultyFilter,
+  type DifficultyPreset,
   type Song,
   type SongCategory,
   type SongLanguage,
 } from '../../shared/types';
+import {
+  ALL_PRESET_ORDER,
+  DIFFICULTY_PRESETS,
+  resolveDifficulty,
+} from '../../shared/difficulty';
 import type { ArtistPack } from '../hooks/useCatalog';
 import { LangFlag } from './LangFlag';
 
@@ -31,6 +38,10 @@ export interface SharedRuleValues {
   clipDurationSec: number;
   timeLimitSec: number;
   smartDistractors: boolean;
+  difficultyFilter?: DifficultyFilter;
+  difficultyPreset?: DifficultyPreset;
+  breadth?: number;
+  depth?: number;
 }
 
 interface CustomRulesDrawerProps {
@@ -39,6 +50,8 @@ interface CustomRulesDrawerProps {
   songs: Song[];
   catalogIndex: CatalogIndex | null;
   eligibleCount: number;
+  unlockedArtistCount: number;
+  totalScopeArtistCount: number;
   disabled?: boolean;
   onPatch: (patch: Partial<SharedRuleValues>) => void;
 }
@@ -55,11 +68,35 @@ export function CustomRulesDrawer({
   songs,
   catalogIndex,
   eligibleCount,
+  unlockedArtistCount,
+  totalScopeArtistCount,
   disabled,
   onPatch,
 }: CustomRulesDrawerProps) {
   const [open, setOpen] = useState(false);
   const [artistQuery, setArtistQuery] = useState('');
+  const resolvedDiff = useMemo(() => resolveDifficulty(settings), [
+    settings.difficultyPreset,
+    settings.breadth,
+    settings.depth,
+    settings.difficultyFilter,
+  ]);
+  const difficultySummaryLabel =
+    resolvedDiff.preset === 'custom'
+      ? `🎛️ 自訂 闊${resolvedDiff.breadth}·深${resolvedDiff.depth}`
+      : DIFFICULTY_PRESETS[resolvedDiff.preset].label;
+
+  const patchBreadthDepth = (nextBreadth: number, nextDepth: number) => {
+    if (disabled) return;
+    const clampedB = Math.max(0, Math.min(100, Math.round(Number.isFinite(nextBreadth) ? nextBreadth : 0)));
+    const clampedD = Math.max(0, Math.min(100, Math.round(Number.isFinite(nextDepth) ? nextDepth : 0)));
+    const next = resolveDifficulty({ breadth: clampedB, depth: clampedD });
+    onPatch({
+      difficultyPreset: next.preset,
+      breadth: next.breadth,
+      depth: next.depth,
+    });
+  };
 
   const activeLangs: SongLanguage[] = settings.languages?.length ? settings.languages : ['ja'];
   const [activeCatLangTab, setActiveCatLangTab] = useState<SongLanguage>(activeLangs[0] ?? 'ja');
@@ -177,6 +214,7 @@ export function CustomRulesDrawer({
           <span className="drawer-title">⚙️ 自訂題庫與難度</span>
           <div className="summary-pills">
             <span className="summary-pill accent">符合 {eligibleCount.toLocaleString()} 首</span>
+            <span className="summary-pill">{difficultySummaryLabel}</span>
             <span className="summary-pill">{activeLangs.length} 語系</span>
             <span className="summary-pill">{ANSWER_MODE_LABELS[settings.answerMode]}</span>
             <span className="summary-pill">{settings.clipDurationSec} 秒</span>
@@ -360,7 +398,118 @@ export function CustomRulesDrawer({
             )}
           </div>
 
-          {/* 3. Year Range */}
+          {/* 3. 2D Breadth x Depth Gaussian Difficulty Controls */}
+          <div className="drawer-section">
+            <div className="section-head-row">
+              <span className="drawer-subhead">🎚️ 雙維度難度函數（常態分佈模型 · 0–100）</span>
+              <span className="summary-pill accent">
+                闊 {resolvedDiff.breadth} · 深 {resolvedDiff.depth}
+              </span>
+            </div>
+
+            <div className="chip-grid" style={{ marginBottom: 4 }}>
+              {ALL_PRESET_ORDER.map((key) => {
+                const p = DIFFICULTY_PRESETS[key];
+                const isActive = resolvedDiff.preset === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    disabled={disabled}
+                    className={`chip ${isActive ? 'active' : ''}`}
+                    onClick={() => patchBreadthDepth(p.breadth, p.depth)}
+                  >
+                    <span>{p.label}</span>
+                    <span className="chip-count">
+                      {p.breadth}/{p.depth}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="difficulty-slider-grid">
+              <div className={`difficulty-slider-box ${settings.scopeType === 'artist' ? 'is-locked' : ''}`}>
+                <div className="section-head-row">
+                  <span className="field-label" style={{ margin: 0 }}>
+                    🌐 歌手闊度（Breadth）
+                  </span>
+                  <span className="summary-pill">
+                    {settings.scopeType === 'artist'
+                      ? '已鎖定指定歌手（豁免闊度）'
+                      : `解鎖 ${unlockedArtistCount} / ${totalScopeArtistCount} 位知名歌手`}
+                  </span>
+                </div>
+                <div className="year-row">
+                  <span className="muted-sm">0</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    disabled={disabled || settings.scopeType === 'artist'}
+                    value={resolvedDiff.breadth}
+                    aria-label="歌手闊度"
+                    onChange={(e) => patchBreadthDepth(Number(e.target.value), resolvedDiff.depth)}
+                  />
+                  <input
+                    type="number"
+                    className="num-badge-input"
+                    min={0}
+                    max={100}
+                    disabled={disabled || settings.scopeType === 'artist'}
+                    value={resolvedDiff.breadth}
+                    aria-label="歌手闊度數值"
+                    onChange={(e) => patchBreadthDepth(Number(e.target.value), resolvedDiff.depth)}
+                  />
+                </div>
+                <span className="muted-sm">
+                  {settings.scopeType === 'artist'
+                    ? '指定歌手模式下固定保留所選歌手，僅套用右側「曲目深度」。'
+                    : '0 = 僅最出名第 1 名巨星（常態分佈極度集中） → 100 = 解鎖全部歌手'}
+                </span>
+              </div>
+
+              <div className="difficulty-slider-box">
+                <div className="section-head-row">
+                  <span className="field-label" style={{ margin: 0 }}>
+                    💿 曲目深度（Depth）
+                  </span>
+                  <span className="summary-pill">
+                    符合 {eligibleCount.toLocaleString()} 首歌
+                  </span>
+                </div>
+                <div className="year-row">
+                  <span className="muted-sm">0</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    disabled={disabled}
+                    value={resolvedDiff.depth}
+                    aria-label="曲目深度"
+                    onChange={(e) => patchBreadthDepth(resolvedDiff.breadth, Number(e.target.value))}
+                  />
+                  <input
+                    type="number"
+                    className="num-badge-input"
+                    min={0}
+                    max={100}
+                    disabled={disabled}
+                    value={resolvedDiff.depth}
+                    aria-label="曲目深度數值"
+                    onChange={(e) => patchBreadthDepth(resolvedDiff.breadth, Number(e.target.value))}
+                  />
+                </div>
+                <span className="muted-sm">
+                  0 = 每位歌手僅 1 首最紅成名曲 → 100 = 解鎖全專輯冷門 B-side
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Year Range */}
           <div className="drawer-section">
             <div className="section-head-row">
               <span className="drawer-subhead">年代區間</span>

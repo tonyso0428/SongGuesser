@@ -764,6 +764,60 @@ select {
   accent-color: var(--accent);
 }
 
+.difficulty-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hard-subvariant-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  border: 1px dashed var(--border-strong);
+}
+
+.difficulty-slider-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.difficulty-slider-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.difficulty-slider-box.is-locked {
+  opacity: 0.65;
+}
+
+.num-badge-input {
+  width: 60px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--ink);
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.num-badge-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
 .toggle-check {
   display: inline-flex;
   align-items: center;
@@ -1671,6 +1725,7 @@ select {
   }
 
   .rules-two-col,
+  .difficulty-slider-grid,
   .multi-entry-grid {
     grid-template-columns: 1fr;
   }
