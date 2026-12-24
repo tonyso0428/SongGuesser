@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { Song } from '../../shared/types';
 import {
+  deduplicateCatalogShard,
+  extractBaseSongTitle,
   isExcludedVersion,
   normalizeTrackKey,
   parseReleaseYear,
@@ -57,8 +59,60 @@ describe('scripts/catalog-utils', () => {
     expect(isExcludedVersion('晴天 (+2Key)')).toBe(true);
     expect(isExcludedVersion('Cheerleader (Felix Jaehn Remix)')).toBe(true);
     expect(isExcludedVersion('Cheerleader (Felix Jaehn Remix)', { allowRemix: true })).toBe(false);
+    expect(isExcludedVersion('藝術 與 科學 - From THE FIRST TAKE')).toBe(true);
+    expect(isExcludedVersion('雪の華 (2026 Rerecorded)')).toBe(true);
     expect(isExcludedVersion('Blinding Lights')).toBe(false);
     expect(isExcludedVersion('Live Forever')).toBe(false);
+  });
+
+  it('extracts base song title and deduplicates multi-version, duet-split, and cover duplicates (e.g. 歲月如歌)', () => {
+    expect(extractBaseSongTitle('K歌之王 AIR (Night Version)')).toBe('k歌之王');
+    expect(extractBaseSongTitle('後來的我們 (電影《後來的我們》片名曲) [眼淚未乾版]')).toBe('後來的我們');
+    expect(extractBaseSongTitle('What Was I Made For? [From The Motion Picture "Barbie"]')).toBe(
+      'whatwasimadefor'
+    );
+
+    const mk = (overrides: Partial<Song> & { id: string; titleJa: string; artistJa: string }): Song => ({
+      itunesTrackId: Number(overrides.id.replace(/\D/g, '')) || 1,
+      language: 'yue',
+      titleZh: null,
+      titleRomaji: '',
+      aliases: [],
+      artistZh: null,
+      artistRomaji: '',
+      year: 2003,
+      categories: ['canto_ktv'],
+      workTitleZh: null,
+      workTitleJa: null,
+      workType: null,
+      previewUrl: `https://audio-ssl.itunes.apple.com/${overrides.id}.m4a`,
+      artworkUrl: 'https://is1-ssl.mzstatic.com/a.jpg',
+      appleMusicUrl: 'https://music.apple.com/hk/song/1',
+      difficulty: 2,
+      ...overrides,
+    });
+
+    const input: Song[] = [
+      // Cover vs Original of 歲月如歌 -> keep 陳奕迅 (2003, diff 1), drop 張智霖 (2013 cover)
+      mk({ id: '1', artistJa: '張智霖', titleJa: '歲月如歌', year: 2013, difficulty: 2 }),
+      mk({ id: '2', artistJa: '陳奕迅', titleJa: '歲月如歌', year: 2003, difficulty: 1 }),
+      // Same-artist multiple versions -> keep clean original
+      mk({ id: '3', artistJa: '陳奕迅', titleJa: 'K歌之王 AIR (Night Version)', year: 2021, difficulty: 2 }),
+      mk({ id: '4', artistJa: '陳奕迅', titleJa: 'K歌之王', year: 2000, difficulty: 1 }),
+      // Duet added twice under two artists in the same year -> keep 1
+      mk({ id: '5', artistJa: '陳蕾', titleJa: '永久損毀', year: 2023, difficulty: 2 }),
+      mk({ id: '6', artistJa: 'MC 張天賦', titleJa: '永久損毀', year: 2023, difficulty: 1 }),
+      // Short 1-2 char generic title by different artists in different years -> keep BOTH!
+      mk({ id: '7', artistJa: '王菲', titleJa: '塵埃', year: 2016, difficulty: 2 }),
+      mk({ id: '8', artistJa: '家家', titleJa: '塵埃', year: 2014, difficulty: 2 }),
+    ];
+
+    const deduped = deduplicateCatalogShard(input, 'yue');
+    expect(deduped.filter((s) => s.titleJa.includes('歲月如歌')).map((s) => s.artistJa)).toEqual(['陳奕迅']);
+    expect(deduped.filter((s) => s.titleJa.includes('K歌之王'))).toHaveLength(1);
+    expect(deduped.find((s) => s.titleJa.includes('K歌之王'))?.titleJa).toBe('K歌之王');
+    expect(deduped.filter((s) => s.titleJa === '永久損毀')).toHaveLength(1);
+    expect(deduped.filter((s) => s.titleJa === '塵埃')).toHaveLength(2);
   });
 
   it('validates catalog constraints including year >= 1990 and all 7 categories', () => {
