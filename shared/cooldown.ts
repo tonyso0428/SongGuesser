@@ -1,5 +1,5 @@
 import type { Song, SongCategory, SongLanguage } from './types';
-import { pickBalancedMultiLanguageSongs } from './distractors';
+import { pickBalancedMultiLanguageSongs, weightedShuffleSongs } from './distractors';
 
 export const COOLDOWN_RATIO = 0.65;
 export const MAX_COOLDOWN_WINDOW = 800;
@@ -136,7 +136,7 @@ export function pickSongsWithCooldown(params: PickSongsWithCooldownParams): Song
     if (scopeType === 'categories') {
       return pickBalancedMultiLanguageSongs(tier, activeLangs, categories, needed, rng);
     }
-    return shuffleWithRng(tier, rng).slice(0, Math.min(needed, tier.length));
+    return weightedShuffleSongs(tier, rng).slice(0, Math.min(needed, tier.length));
   };
 
   const picked: Song[] = [];
@@ -184,10 +184,10 @@ export function pickReplacementWithCooldown(
 
   const { neverPlayed, agedOut, inCooldown } = partitionByCooldown(candidates, cooldownState);
   if (neverPlayed.length > 0) {
-    return neverPlayed[Math.floor(rng() * neverPlayed.length)];
+    return weightedShuffleSongs(neverPlayed, rng)[0];
   }
   if (agedOut.length > 0) {
-    return agedOut[Math.floor(rng() * agedOut.length)];
+    return weightedShuffleSongs(agedOut, rng)[0];
   }
   return inCooldown[0] ?? null;
 }

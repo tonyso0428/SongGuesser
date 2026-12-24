@@ -1,68 +1,68 @@
 {
-  "generatedAt": "2026-12-19T09:02:37.540Z",
-  "totalSongs": 18327,
+  "generatedAt": "2026-12-24T05:54:03.887Z",
+  "totalSongs": 21190,
   "languages": [
     {
       "language": "ja",
       "file": "/data/songs-ja.json",
-      "totalSongs": 3798,
-      "artistCount": 190,
+      "totalSongs": 4034,
+      "artistCount": 218,
       "yearMin": 1990,
       "yearMax": 2026,
       "categoryCounts": {
-        "jpop": 2118,
-        "citypop": 219,
-        "anime": 856,
-        "band": 1501,
-        "vocaloid": 428,
-        "vtuber_utaite": 338,
-        "drama": 165
+        "jpop": 2322,
+        "band": 1562,
+        "vtuber_utaite": 364,
+        "anime": 907,
+        "citypop": 225,
+        "vocaloid": 434,
+        "drama": 197
       }
     },
     {
       "language": "yue",
       "file": "/data/songs-yue.json",
-      "totalSongs": 2511,
-      "artistCount": 107,
+      "totalSongs": 3457,
+      "artistCount": 126,
       "yearMin": 1977,
       "yearMax": 2026,
       "categoryCounts": {
-        "canto_new": 858,
-        "canto_band": 414,
-        "canto_ktv": 1328,
-        "canto_ost": 38,
-        "canto_classic": 309
+        "canto_new": 980,
+        "canto_ost": 40,
+        "canto_band": 468,
+        "canto_ktv": 1757,
+        "canto_classic": 704
       }
     },
     {
       "language": "zh",
       "file": "/data/songs-zh.json",
-      "totalSongs": 4027,
-      "artistCount": 158,
+      "totalSongs": 4785,
+      "artistCount": 175,
       "yearMin": 1980,
       "yearMax": 2026,
       "categoryCounts": {
-        "mando_new": 1006,
-        "mando_band": 858,
-        "mando_ost": 80,
-        "mando_ktv": 2534,
-        "mando_classic": 447
+        "mando_new": 1213,
+        "mando_band": 899,
+        "mando_ost": 85,
+        "mando_ktv": 2928,
+        "mando_classic": 604
       }
     },
     {
       "language": "en",
       "file": "/data/songs-en.json",
-      "totalSongs": 7991,
-      "artistCount": 394,
+      "totalSongs": 8914,
+      "artistCount": 434,
       "yearMin": 1970,
       "yearMax": 2026,
       "categoryCounts": {
-        "en_pop": 3914,
-        "en_edm": 996,
-        "en_rnb_hiphop": 2011,
-        "en_rock": 2233,
+        "en_edm": 1079,
+        "en_pop": 4377,
+        "en_rnb_hiphop": 2311,
+        "en_rock": 2468,
         "en_ost": 115,
-        "en_classic": 2152
+        "en_classic": 2313
       }
     }
   ]

@@ -49,7 +49,7 @@ const DEFAULT_SETTINGS: SingleGameSettings = {
   optionCount: 4,
   timeLimitSec: 0,
   smartDistractors: true,
-  difficultyFilter: 'all',
+  difficultyFilter: 'normal',
 };
 
 export function App() {

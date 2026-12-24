@@ -78,7 +78,7 @@ export class RoomEngine {
     clipDurationSec: 3,
     timeLimitSec: 20,
     smartDistractors: true,
-    difficultyFilter: 'all',
+    difficultyFilter: 'normal',
   };
 
   private players = new Map<string, RoomPlayer>();

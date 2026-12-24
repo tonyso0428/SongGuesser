@@ -9,6 +9,29 @@ function shuffleWithRng<T>(arr: T[], rng: () => number): T[] {
   return copy;
 }
 
+export function getSongPopularityWeight(song: Song): number {
+  if (song.difficulty === 1) return 2.4;
+  if (song.difficulty === 2) return 1.15;
+  return 0.5;
+}
+
+/**
+ * Efraimidis-Spirakis weighted random permutation without replacement:
+ * Gives Tier 1 mega-hits higher draw priority in mixed pools while remaining
+ * 100% uniform whenever all songs in the pool share the same difficulty tier.
+ */
+export function weightedShuffleSongs(songs: Song[], rng: () => number): Song[] {
+  if (songs.length <= 1) return [...songs];
+  return songs
+    .map((song) => {
+      const u = Math.max(1e-9, Math.min(1 - 1e-9, rng()));
+      const key = Math.pow(u, 1 / getSongPopularityWeight(song));
+      return { song, key };
+    })
+    .sort((a, b) => b.key - a.key)
+    .map((x) => x.song);
+}
+
 function getSongLang(s: Song): SongLanguage {
   return s.language ?? 'ja';
 }
@@ -25,15 +48,15 @@ export function pickBalancedSongs(
 ): Song[] {
   const target = Math.min(count, eligible.length);
   if (selectedCategories.length <= 1 || target <= 0) {
-    return shuffleWithRng(eligible, rng).slice(0, target);
+    return weightedShuffleSongs(eligible, rng).slice(0, target);
   }
 
   const buckets = selectedCategories
-    .map((cat) => shuffleWithRng(eligible.filter((s) => s.categories.includes(cat)), rng))
+    .map((cat) => weightedShuffleSongs(eligible.filter((s) => s.categories.includes(cat)), rng))
     .filter((b) => b.length > 0);
 
   if (buckets.length <= 1) {
-    return shuffleWithRng(eligible, rng).slice(0, target);
+    return weightedShuffleSongs(eligible, rng).slice(0, target);
   }
 
   const picked: Song[] = [];
@@ -112,7 +135,7 @@ export function pickBalancedMultiLanguageSongs(
 
   // If a smaller language couldn't fill its quota, top up from remaining eligible songs
   if (picked.length < target) {
-    const remaining = shuffleWithRng(
+    const remaining = weightedShuffleSongs(
       eligible.filter((s) => !usedIds.has(s.id)),
       rng
     );

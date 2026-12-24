@@ -197,4 +197,32 @@ describe('shared/cooldown', () => {
     const replacement = pickReplacementWithCooldown(pool, excludeIds, cd, createSeededRng('rep'));
     expect(replacement?.id).toBe('rep-6');
   });
+
+  it('weights Tier 1 mega-hits higher than Tier 3 deep cuts in mixed pools while preserving cooldown', () => {
+    const tier1 = Array.from({ length: 30 }, (_, i) =>
+      makeSong({ id: `hit-${i + 1}`, difficulty: 1, categories: ['jpop'] })
+    );
+    const tier3 = Array.from({ length: 30 }, (_, i) =>
+      makeSong({ id: `deep-${i + 1}`, difficulty: 3, categories: ['jpop'] })
+    );
+    const mixed = [...tier1, ...tier3];
+
+    let totalTier1Picked = 0;
+    const trials = 30;
+    for (let t = 0; t < trials; t++) {
+      const picked = pickSongsWithCooldown({
+        eligible: mixed,
+        targetCount: 10,
+        scopeType: 'categories',
+        activeLangs: ['ja'],
+        categories: ['jpop'],
+        cooldownState: createCooldownState(),
+        rng: createSeededRng(`weight-trial-${t}`),
+      });
+      totalTier1Picked += picked.filter((s) => s.difficulty === 1).length;
+    }
+
+    // Uniform 50/50 would average ~150/300 (50%); weighted (2.4 vs 0.5) should exceed 215/300 (>71%)
+    expect(totalTier1Picked).toBeGreaterThan(215);
+  });
 });
