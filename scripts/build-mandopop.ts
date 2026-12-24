@@ -162,10 +162,10 @@ export function isMandarinTrack(item: ITunesTrackItem, seed: MandopopArtistSeed)
     return true;
   }
 
-  if (genre.includes('cantopop')) {
+  if (genre.includes('cantopop') || genre.includes('廣東歌') || genre.includes('香港流行')) {
     return false;
   }
-  if (genre.includes('mandopop')) {
+  if (genre.includes('mandopop') || genre.includes('國語流行') || genre.includes('華語流行')) {
     return true;
   }
 
