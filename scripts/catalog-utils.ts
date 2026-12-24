@@ -13,7 +13,9 @@ const EXCLUDED_PATTERNS = [
   /\btour\b/i,
   /[\(\[\-–—]\s*acoustic\b/i,
   /\bacoustic\s*(?:ver|version|session|mix)\b/i,
-  /\bremix\b/i,
+  /[\(\[]\s*mixed\s*[\)\]]/i,
+  /[+-]\d+\s*key\b/i,
+  /原曲歌手[:：]/,
   /\bsped\s*up\b/i,
   /\bslowed\b/i,
   /\blullaby\b/i,
@@ -32,6 +34,8 @@ const EXCLUDED_PATTERNS = [
   /弾き語り/,
 ];
 
+const REMIX_PATTERN = /\bremix\b/i;
+
 export function parseReleaseYear(releaseDate?: string | null): number | null {
   if (!releaseDate) return null;
   const match = releaseDate.match(/^(\d{4})/);
@@ -40,8 +44,13 @@ export function parseReleaseYear(releaseDate?: string | null): number | null {
   return Number.isFinite(year) ? year : null;
 }
 
-export function isExcludedVersion(trackName: string): boolean {
-  return EXCLUDED_PATTERNS.some((re) => re.test(trackName));
+export function isExcludedVersion(
+  trackName: string,
+  options?: { allowRemix?: boolean }
+): boolean {
+  if (EXCLUDED_PATTERNS.some((re) => re.test(trackName))) return true;
+  if (!options?.allowRemix && REMIX_PATTERN.test(trackName)) return true;
+  return false;
 }
 
 export function cleanTrackTitle(trackName: string): string {
@@ -62,7 +71,10 @@ export function cleanTrackTitle(trackName: string): string {
 }
 
 export function normalizeTrackKey(trackName: string, artistName: string): string {
-  const cleanTitle = cleanTrackTitle(trackName);
+  const cleanTitle = cleanTrackTitle(trackName)
+    .replace(/\s*[\(\[]\s*(?:feat\.?|ft\.?|with)\s+[^\)\]]+[\)\]]/gi, '')
+    .replace(/\s+(?:feat\.?|ft\.?)\s+.+$/i, '')
+    .trim();
   return `${normalizeQuery(cleanTitle)}::${normalizeQuery(artistName)}`;
 }
 

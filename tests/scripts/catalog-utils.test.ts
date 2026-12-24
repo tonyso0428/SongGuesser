@@ -36,15 +36,27 @@ describe('scripts/catalog-utils', () => {
     expect(normalizeTrackKey('Hotel California (2013 Remaster)', 'Eagles')).toBe(
       normalizeTrackKey('Hotel California', 'Eagles')
     );
+    expect(normalizeTrackKey('Baby (feat. Ludacris)', 'Justin Bieber')).toBe(
+      normalizeTrackKey('Baby', 'Justin Bieber')
+    );
+    expect(normalizeTrackKey('Moves Like Jagger (feat. Christina Aguilera)', 'Maroon 5')).toBe(
+      normalizeTrackKey('Moves Like Jagger', 'Maroon 5')
+    );
   });
 
-  it('excludes English noise versions like sped up, slowed, lullaby, and commentary', () => {
+  it('excludes English noise versions like sped up, slowed, lullaby, commentary, DJ Mixed, and key-shifted tracks', () => {
     expect(isExcludedVersion('Cruel Summer (Sped Up)')).toBe(true);
     expect(isExcludedVersion('Blinding Lights (Slowed + Reverb)')).toBe(true);
     expect(isExcludedVersion('Shape of You (Acoustic)')).toBe(true);
     expect(isExcludedVersion('Bohemian Rhapsody (Lullaby Version)')).toBe(true);
     expect(isExcludedVersion('Anti-Hero (Commentary)')).toBe(true);
     expect(isExcludedVersion('Bad Guy (Acapella)')).toBe(true);
+    expect(isExcludedVersion('Levitating (Mixed)')).toBe(true);
+    expect(isExcludedVersion('Sugar Daddy / Sugar [Mixed]')).toBe(true);
+    expect(isExcludedVersion('アイデン貞貞メルトダウン -3Key(原曲歌手:えなこ)')).toBe(true);
+    expect(isExcludedVersion('晴天 (+2Key)')).toBe(true);
+    expect(isExcludedVersion('Cheerleader (Felix Jaehn Remix)')).toBe(true);
+    expect(isExcludedVersion('Cheerleader (Felix Jaehn Remix)', { allowRemix: true })).toBe(false);
     expect(isExcludedVersion('Blinding Lights')).toBe(false);
     expect(isExcludedVersion('Live Forever')).toBe(false);
   });
