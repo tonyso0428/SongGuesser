@@ -226,6 +226,7 @@ async function calibrateLanguage(lang: SongLanguage): Promise<void> {
     isSeeded: boolean;
     seedIdx: number;
     fameScore: number;
+    leadArtists?: string[];
   }
 
   const metrics: ArtistMetric[] = [];
@@ -265,30 +266,39 @@ async function calibrateLanguage(lang: SongLanguage): Promise<void> {
     metricByNorm.set(normName, m);
   }
 
-  // Collaboration Inheritance: mega-hit collabs inherit lead superstar fameScore - 5
+  // Collaboration Inheritance & Lead-Artist Attribution:
+  // Mega-hit collabs attach to their lead superstar(s) via `leadArtists` so they unlock alongside
+  // the lead superstar without consuming independent solo breadth slots K.
+  const collabMetrics: ArtistMetric[] = [];
+  const soloMetrics: ArtistMetric[] = [];
+
   for (const m of metrics) {
-    if (m.isSeeded || m.megaHitCount <= 0) continue;
-    if (!COLLAB_SPLIT_RE.test(m.artistJa)) continue;
+    if (!m.isSeeded && m.megaHitCount > 0 && COLLAB_SPLIT_RE.test(m.artistJa)) {
+      const parts = m.artistJa
+        .split(COLLAB_SPLIT_RE)
+        .map((p) => normLoose(p))
+        .filter((p) => p.length >= 2);
 
-    const parts = m.artistJa
-      .split(COLLAB_SPLIT_RE)
-      .map((p) => normLoose(p))
-      .filter((p) => p.length >= 2);
-
-    let bestLeadScore = -Infinity;
-    for (const part of parts) {
-      const exactLead = metricByNorm.get(part);
-      if (exactLead && exactLead !== m && exactLead.fameScore > bestLeadScore) {
-        bestLeadScore = exactLead.fameScore;
+      const matchedLeads: ArtistMetric[] = [];
+      for (const part of parts) {
+        const exactLead = metricByNorm.get(part);
+        if (exactLead && exactLead !== m) {
+          matchedLeads.push(exactLead);
+        }
+      }
+      if (matchedLeads.length > 0) {
+        matchedLeads.sort((a, b) => b.fameScore - a.fameScore);
+        m.leadArtists = Array.from(new Set(matchedLeads.map((l) => l.artistJa)));
+        m.fameScore = matchedLeads[0].fameScore - 1;
+        collabMetrics.push(m);
+        continue;
       }
     }
-    if (bestLeadScore > m.fameScore) {
-      m.fameScore = bestLeadScore - 5;
-    }
+    soloMetrics.push(m);
   }
 
-  // Assign deterministic 1..M artistRank
-  metrics.sort(
+  // Assign deterministic 1..M_solo artistRank for independent solo artists
+  soloMetrics.sort(
     (a, b) =>
       b.fameScore - a.fameScore ||
       b.megaHitCount - a.megaHitCount ||
@@ -296,11 +306,11 @@ async function calibrateLanguage(lang: SongLanguage): Promise<void> {
       a.artistJa.localeCompare(b.artistJa)
   );
 
-  const M = metrics.length;
+  const M = soloMetrics.length;
   const artistRankMap = new Map<string, number>();
 
   for (let i = 0; i < M; i++) {
-    const m = metrics[i];
+    const m = soloMetrics[i];
     const artistRank = i + 1;
     artistRankMap.set(m.artistJa, artistRank);
 
@@ -340,6 +350,7 @@ async function calibrateLanguage(lang: SongLanguage): Promise<void> {
 
       song.artistRank = artistRank;
       song.songRank = songRank;
+      delete song.leadArtists;
 
       if (
         (artistRank <= t1ArtistCap && (songRank <= t1SongCap || isCuratedMega)) ||
@@ -354,6 +365,20 @@ async function calibrateLanguage(lang: SongLanguage): Promise<void> {
     }
   }
 
+  // Assign inherited lead rank & leadArtists to mega-hit collaborations
+  for (const cm of collabMetrics) {
+    const leadRanks = (cm.leadArtists ?? [])
+      .map((la) => artistRankMap.get(la))
+      .filter((r): r is number => r !== undefined);
+    const inheritedRank = leadRanks.length > 0 ? Math.min(...leadRanks) : M;
+    cm.songs.forEach((song, idx) => {
+      song.artistRank = inheritedRank;
+      song.songRank = idx + 1;
+      song.leadArtists = cm.leadArtists;
+      song.difficulty = 1;
+    });
+  }
+
   // Assign ranks for workOnly tracks (keep difficulty = 1 and preserve song.id)
   let workOnlySeq = 1;
   for (const s of songs) {
@@ -366,7 +391,7 @@ async function calibrateLanguage(lang: SongLanguage): Promise<void> {
   await fs.writeFile(filePath, JSON.stringify(songs), 'utf-8');
 
   // Print verification summary
-  const top15 = metrics
+  const top15 = soloMetrics
     .slice(0, 15)
     .map((m, idx) => `${idx + 1}.${m.artistJa}(H=${m.megaHitCount},N=${m.songs.length})`)
     .join(', ');

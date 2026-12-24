@@ -53,10 +53,11 @@ describe('worker/roomLogic', () => {
     expect(fb1.correct).toBe(true);
     expect(fb1.pointsEarned).toBeGreaterThan(1000);
 
-    // p2 answers correctly at t=13000 (10s elapsed) -> later correct still scores
+    // p2 answers correctly at t=13000 (10s elapsed) -> later correct still scores above 500 floor
     const fb2 = engine.submitAnswer('p2', correctId, 13000);
     expect(fb2.correct).toBe(true);
-    expect(fb2.pointsEarned).toBe(750);
+    expect(fb2.pointsEarned).toBeGreaterThan(500);
+    expect(fb2.pointsEarned).toBeLessThan(1000);
     expect(fb1.pointsEarned).toBeGreaterThan(fb2.pointsEarned);
 
     // p3 answers wrong

@@ -6,6 +6,8 @@ import {
   MAX_COOLDOWN_WINDOW,
   MAX_HISTORY_ENTRIES,
   computeCooldownWindow,
+  computeRefractoryFloor,
+  computeWeibullRecovery,
   createCooldownState,
   partitionByCooldown,
   pickReplacementWithCooldown,
@@ -224,5 +226,78 @@ describe('shared/cooldown', () => {
 
     // Uniform 50/50 would average ~150/300 (50%); weighted (2.4 vs 0.5) should exceed 215/300 (>71%)
     expect(totalTier1Picked).toBeGreaterThan(215);
+  });
+
+  it('enforces hard refractory period then smoothly recovers via Weibull survival curve', () => {
+    const tau = computeRefractoryFloor(100);
+    expect(tau).toBe(65);
+    expect(computeWeibullRecovery(1, 100)).toBe(0);
+    expect(computeWeibullRecovery(65, 100)).toBe(0);
+    expect(computeWeibullRecovery(75, 100)).toBeGreaterThan(0);
+    expect(computeWeibullRecovery(90, 100)).toBeGreaterThan(computeWeibullRecovery(75, 100));
+    expect(computeWeibullRecovery(120, 100)).toBeGreaterThan(0.95);
+    expect(computeWeibullRecovery(Infinity, 100)).toBe(1.15);
+  });
+
+  it('allows recovered aged-out hits to re-enter active weighted sampling instead of starving until neverPlayed=0', () => {
+    const pool = Array.from({ length: 100 }, (_, i) =>
+      makeSong({
+        id: `s-${i + 1}`,
+        difficulty: i === 0 ? 1 : 3,
+        artistJa: `Artist_${i}`,
+        categories: ['jpop'],
+      })
+    );
+    // Play s-1 first, then play 84 other songs (s-2 .. s-85) -> s-1 has delta = 85 > tau(100)=22
+    // Meanwhile s-86 .. s-100 (15 songs) are still neverPlayed!
+    const playedSeq = pool.slice(0, 85).map((s) => s.id);
+    const state = recordPlayedSongs(createCooldownState(), playedSeq);
+
+    const weights = new Map<string, number>();
+    for (const s of pool) {
+      weights.set(s.id, s.id === 's-1' ? 5.0 : 0.2);
+    }
+
+    let s1PickedCount = 0;
+    for (let t = 0; t < 25; t++) {
+      const picked = pickSongsWithCooldown({
+        eligible: pool,
+        targetCount: 10,
+        scopeType: 'categories',
+        activeLangs: ['ja'],
+        categories: ['jpop'],
+        cooldownState: state,
+        rng: createSeededRng(`weibull-reentry-${t}`),
+        weightsById: weights,
+      });
+      if (picked.some((s) => s.id === 's-1')) s1PickedCount += 1;
+      // Recently played songs within refractory floor (s-64 .. s-85, delta <= 22) must NOT appear
+      for (const s of picked) {
+        const idx = Number(s.id.slice(2));
+        expect(idx < 64 || idx > 85).toBe(true);
+      }
+    }
+
+    // s-1 (recovered mega-hit) must re-enter actively even though 15 neverPlayed songs remain!
+    expect(s1PickedCount).toBeGreaterThan(10);
+  });
+
+  it('falls back cleanly via LRU when all N=5 songs are inside refractory period', () => {
+    const tiny = Array.from({ length: 5 }, (_, i) => makeSong({ id: `mini-${i + 1}` }));
+    const state = recordPlayedSongs(
+      createCooldownState(),
+      tiny.map((s) => s.id)
+    );
+    const picked = pickSongsWithCooldown({
+      eligible: tiny,
+      targetCount: 5,
+      scopeType: 'artist',
+      activeLangs: ['ja'],
+      categories: ['jpop'],
+      cooldownState: state,
+      rng: createSeededRng('mini-lru'),
+    });
+    expect(picked).toHaveLength(5);
+    expect(new Set(picked.map((s) => s.id)).size).toBe(5);
   });
 });

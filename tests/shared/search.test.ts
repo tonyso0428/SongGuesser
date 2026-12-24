@@ -106,4 +106,102 @@ describe('shared/search', () => {
     expect(searchSongs(realIndex, 'yoru ni kakeru').some((s) => s.titleJa.includes('夜に駆ける'))).toBe(true);
     expect(searchSongs(realIndex, 'senbonzakura').some((s) => s.titleJa.includes('千本桜'))).toBe(true);
   });
+
+  it('surfaces high-popularity mega-hits first via Bayesian popularity prior when many titles share a prefix', () => {
+    const obscureLoves: Song[] = Array.from({ length: 15 }, (_, i) => ({
+      ...sampleSongs[0],
+      id: `obs-love-${i}`,
+      itunesTrackId: 5000 + i,
+      language: 'en',
+      titleJa: `Love Track ${i}`,
+      titleZh: null,
+      titleRomaji: `love track ${i}`,
+      aliases: [],
+      artistJa: `Obscure_${i}`,
+      artistZh: null,
+      artistRomaji: `obscure ${i}`,
+      difficulty: 3,
+      artistRank: 200,
+      songRank: 40,
+    }));
+    const megaHit: Song = {
+      ...sampleSongs[0],
+      id: 'mega-love-yourself',
+      itunesTrackId: 9999,
+      language: 'en',
+      titleJa: 'Love Yourself',
+      titleZh: null,
+      titleRomaji: 'love yourself',
+      aliases: [],
+      artistJa: 'Justin Bieber',
+      artistZh: '小賈斯汀',
+      artistRomaji: 'justin bieber',
+      difficulty: 1,
+      artistRank: 5,
+      songRank: 1,
+    };
+    const loveIdx = buildSearchIndex([...obscureLoves, megaHit]);
+    const hits = searchSongs(loveIdx, 'love');
+    expect(hits[0]?.id).toBe('mega-love-yourself');
+  });
+
+  it('recovers single-character typos on >=4-char queries via Sørensen-Dice bigram fallback without short-query noise', () => {
+    const extraSongs: Song[] = [
+      ...sampleSongs,
+      {
+        ...sampleSongs[1],
+        id: 'en-shake',
+        itunesTrackId: 8001,
+        language: 'en',
+        titleJa: 'Shake It Off',
+        titleZh: null,
+        titleRomaji: 'shake it off',
+        aliases: [],
+        artistJa: 'Taylor Swift',
+        artistZh: '泰勒絲',
+        artistRomaji: 'taylor swift',
+        artistRank: 1,
+        songRank: 1,
+      },
+      {
+        ...sampleSongs[1],
+        id: 'ja-pretender',
+        itunesTrackId: 8002,
+        language: 'ja',
+        titleJa: 'Pretender',
+        titleZh: null,
+        titleRomaji: 'pretender',
+        aliases: [],
+        artistJa: 'Official髭男dism',
+        artistZh: null,
+        artistRomaji: 'higedan',
+        artistRank: 4,
+        songRank: 1,
+      },
+      {
+        ...sampleSongs[1],
+        id: 'zh-qingtian',
+        itunesTrackId: 8003,
+        language: 'zh',
+        titleJa: '晴天',
+        titleZh: '晴天',
+        titleRomaji: 'qing tian',
+        aliases: [],
+        artistJa: '周杰倫',
+        artistZh: '周杰倫',
+        artistRomaji: 'jay chou',
+        artistRank: 1,
+        songRank: 1,
+      },
+    ];
+    const idx = buildSearchIndex(extraSongs);
+
+    expect(searchSongs(idx, 'yorunikaker')[0]?.id).toBe('jp-2');
+    expect(searchSongs(idx, 'pretendr')[0]?.id).toBe('ja-pretender');
+    expect(searchSongs(idx, 'shakeitof')[0]?.id).toBe('en-shake');
+    // Short 2-char Chinese query must match cleanly without fuzzy false positives
+    const zhHits = searchSongs(idx, '晴天');
+    expect(zhHits).toHaveLength(1);
+    expect(zhHits[0]?.id).toBe('zh-qingtian');
+  });
 });

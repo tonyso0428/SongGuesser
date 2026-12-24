@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Song } from '../../shared/types';
 import {
   buildBaseScopePool,
+  computeBetaDensity,
+  computeSongIntrinsicDifficulty,
   computeUnlockedArtistCount,
   computeUnlockedSongCount,
   DIFFICULTY_PRESETS,
@@ -180,5 +182,171 @@ describe('shared/difficulty', () => {
     const res = filterAndWeightPool(base, settings, catalog);
     const works = new Set(res.eligible.map((s) => s.workTitleZh).filter(Boolean));
     expect(works.size).toBeGreaterThanOrEqual(8);
+  });
+
+  it('computes bounded conjugate Beta density shapes across Easy, Hard, and Hell without NaN', () => {
+    // Easy (15): steeply peaked near x -> 0
+    expect(computeBetaDensity(0.01, 15)).toBeGreaterThan(computeBetaDensity(0.5, 15));
+    expect(computeBetaDensity(0.5, 15)).toBeGreaterThan(computeBetaDensity(0.95, 15));
+
+    // Hard (68): unimodal arch peaked in the middle (~0.55) above both extremes
+    expect(computeBetaDensity(0.55, 68)).toBeGreaterThan(computeBetaDensity(0.01, 68));
+    expect(computeBetaDensity(0.55, 68)).toBeGreaterThan(computeBetaDensity(0.99, 68));
+
+    // Hell (100): monotonically favoring tail x -> 1
+    expect(computeBetaDensity(0.99, 100)).toBeGreaterThan(computeBetaDensity(0.5, 100));
+    expect(computeBetaDensity(0.5, 100)).toBeGreaterThan(computeBetaDensity(0.01, 100));
+
+    for (const lvl of [0, 15, 45, 68, 88, 100]) {
+      for (const x of [0, 0.001, 0.5, 0.999, 1]) {
+        const d = computeBetaDensity(x, lvl);
+        expect(Number.isFinite(d)).toBe(true);
+        expect(d).toBeGreaterThan(0);
+        expect(d).toBeLessThanOrEqual(1.000001);
+      }
+    }
+  });
+
+  it('keeps total artist draw weight invariant to discography size (100 songs vs 5 songs)', () => {
+    const songs: Song[] = [];
+    // Two adjacent top artists: Prolific (100 songs) vs Compact (5 songs)
+    for (let s = 1; s <= 100; s++) {
+      songs.push({
+        id: `p-${s}`,
+        itunesTrackId: 10000 + s,
+        language: 'ja',
+        titleJa: `Prolific_${s}`,
+        titleZh: null,
+        titleRomaji: '',
+        aliases: [],
+        artistJa: 'Artist_Prolific',
+        artistZh: null,
+        artistRomaji: '',
+        year: 2020,
+        categories: ['jpop'],
+        vocalType: 'male_solo',
+        workTitleZh: null,
+        workTitleJa: null,
+        workType: null,
+        previewUrl: 'https://example.com/p.m4a',
+        artworkUrl: 'https://example.com/a.jpg',
+        appleMusicUrl: 'https://music.apple.com',
+        difficulty: 1,
+        artistRank: 1,
+        songRank: s,
+      });
+    }
+    for (let s = 1; s <= 5; s++) {
+      songs.push({
+        id: `c-${s}`,
+        itunesTrackId: 20000 + s,
+        language: 'ja',
+        titleJa: `Compact_${s}`,
+        titleZh: null,
+        titleRomaji: '',
+        aliases: [],
+        artistJa: 'Artist_Compact',
+        artistZh: null,
+        artistRomaji: '',
+        year: 2020,
+        categories: ['jpop'],
+        vocalType: 'male_solo',
+        workTitleZh: null,
+        workTitleJa: null,
+        workType: null,
+        previewUrl: 'https://example.com/p.m4a',
+        artworkUrl: 'https://example.com/a.jpg',
+        appleMusicUrl: 'https://music.apple.com',
+        difficulty: 1,
+        artistRank: 2,
+        songRank: s,
+      });
+    }
+
+    const res = filterAndWeightPool(songs, {
+      languages: ['ja'],
+      scopeType: 'categories',
+      categories: ['jpop'],
+      artists: [],
+      yearMin: 1990,
+      yearMax: 2026,
+      answerMode: 'choice',
+      breadth: 100,
+      depth: 80,
+    });
+
+    const sumProlific = res.eligible
+      .filter((s) => s.artistJa === 'Artist_Prolific')
+      .reduce((acc, s) => acc + (res.weightsById.get(s.id) ?? 0), 0);
+    const sumCompact = res.eligible
+      .filter((s) => s.artistJa === 'Artist_Compact')
+      .reduce((acc, s) => acc + (res.weightsById.get(s.id) ?? 0), 0);
+
+    // At breadth=100, Artist_Compact (x=1) actually has >= Artist_Prolific (x=0) Beta weight,
+    // and crucially Prolific's 100 songs must NOT inflate its total weight 20x over Compact!
+    expect(sumProlific / sumCompact).toBeLessThan(2.0);
+  });
+
+  it('unlocks collab tracks via leadArtists without consuming solo artist breadth slots K', () => {
+    const baseSong = (id: string, artistJa: string, artistRank: number, leadArtists?: string[]): Song => ({
+      id,
+      itunesTrackId: Number(id.replace(/\D/g, '')) || 1,
+      language: 'en',
+      titleJa: `Title_${id}`,
+      titleZh: null,
+      titleRomaji: '',
+      aliases: [],
+      artistJa,
+      artistZh: null,
+      artistRomaji: '',
+      year: 2024,
+      categories: ['en_pop'],
+      vocalType: 'male_solo',
+      workTitleZh: null,
+      workTitleJa: null,
+      workType: null,
+      previewUrl: 'https://example.com/p.m4a',
+      artworkUrl: 'https://example.com/a.jpg',
+      appleMusicUrl: 'https://music.apple.com',
+      difficulty: 1,
+      artistRank,
+      songRank: 1,
+      leadArtists,
+    });
+
+    // 2 solo artists (Bruno Mars #1, Adele #2) + 1 collab track attached to Bruno Mars
+    const catalog = [
+      baseSong('en-1', 'Bruno Mars', 1),
+      baseSong('en-2', 'ROSÉ & Bruno Mars', 1, ['Bruno Mars']),
+      baseSong('en-3', 'Adele', 2),
+    ];
+
+    // At breadth = 0 -> K = 1 solo artist (Bruno Mars), collab automatically unlocks alongside Bruno Mars!
+    const resB0 = filterAndWeightPool(catalog, {
+      languages: ['en'],
+      scopeType: 'categories',
+      categories: ['en_pop'],
+      artists: [],
+      yearMin: 1970,
+      yearMax: 2026,
+      answerMode: 'choice',
+      breadth: 0,
+      depth: 0,
+    });
+    expect(resB0.totalScopeArtistCount).toBe(2);
+    expect(resB0.unlockedArtistCount).toBe(1);
+    expect(resB0.eligible.map((s) => s.id).sort()).toEqual(['en-1', 'en-2']);
+  });
+
+  it('computes monotonic intrinsic song difficulty theta_s in [0, 1]', () => {
+    const catalog = makeMockCatalog();
+    const easiest = catalog.find((s) => s.id === 'ja-a1-s1')!;
+    const mid = catalog.find((s) => s.id === 'ja-a10-s6')!;
+    const hardest = catalog.find((s) => s.id === 'ja-a20-s15')!;
+
+    expect(computeSongIntrinsicDifficulty(easiest)).toBe(0);
+    expect(computeSongIntrinsicDifficulty(mid)).toBeGreaterThan(computeSongIntrinsicDifficulty(easiest));
+    expect(computeSongIntrinsicDifficulty(hardest)).toBeGreaterThan(computeSongIntrinsicDifficulty(mid));
+    expect(computeSongIntrinsicDifficulty(hardest)).toBeLessThanOrEqual(1);
   });
 });

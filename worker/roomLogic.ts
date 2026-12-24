@@ -18,7 +18,8 @@ import {
   resolveDifficulty,
 } from '../shared/difficulty';
 import { calculateMultiplayerScore } from '../shared/scoring';
-import { orderDistractorCandidates } from '../shared/distractors';
+import { orderDistractorCandidates, sampleSmartDistractors } from '../shared/distractors';
+import { pickSmartStartOffset } from '../shared/recommendation';
 import { createSeededRng } from '../shared/prng';
 import {
   createCooldownState,
@@ -259,9 +260,9 @@ export class RoomEngine {
   private buildChoices(answer: Song, pool: Song[], rng: () => number): ChoiceOption[] {
     if (this.settings.answerMode === 'typing') return [];
     const count = this.settings.optionCount;
-    const ordered = orderDistractorCandidates(answer, pool, this.settings.smartDistractors, rng);
 
     if (this.settings.answerMode === 'work') {
+      const ordered = orderDistractorCandidates(answer, pool, this.settings.smartDistractors, rng);
       const ansWork = answer.workTitleZh ?? answer.titleJa;
       const seen = new Set<string>([ansWork]);
       const distractors: ChoiceOption[] = [];
@@ -284,20 +285,21 @@ export class RoomEngine {
       );
     }
 
-    const seenIds = new Set<string>([answer.id]);
-    const seenTitles = new Set<string>([answer.titleJa]);
-    const distractors: ChoiceOption[] = [];
-    for (const c of ordered) {
-      if (seenIds.has(c.id) || seenTitles.has(c.titleJa)) continue;
-      seenIds.add(c.id);
-      seenTitles.add(c.titleJa);
-      distractors.push({
-        value: c.id,
-        label: c.titleJa,
-        sublabel: c.titleZh ? `${c.titleZh} · ${c.artistJa}` : c.artistJa,
-      });
-      if (distractors.length >= count - 1) break;
-    }
+    const allowSameArtist =
+      this.settings.scopeType === 'artist' && this.settings.artistDistractorMode === 'artist_only';
+    const pickedDistractors = sampleSmartDistractors(
+      answer,
+      pool,
+      count - 1,
+      this.settings.smartDistractors,
+      rng,
+      { allowSameArtist }
+    );
+    const distractors: ChoiceOption[] = pickedDistractors.map((c) => ({
+      value: c.id,
+      label: c.titleJa,
+      sublabel: c.titleZh ? `${c.titleZh} · ${c.artistJa}` : c.artistJa,
+    }));
     return shuffle(
       [
         {
@@ -371,10 +373,12 @@ export class RoomEngine {
 
     this.rounds = picked.map((song) => ({
       song,
-      startOffset:
-        this.settings.clipPosition === 'chorus'
-          ? Number((6 + rng() * 6).toFixed(1))
-          : Number((2 + rng() * 14).toFixed(1)),
+      startOffset: pickSmartStartOffset(
+        this.settings.clipPosition,
+        this.settings.clipDurationSec,
+        rng,
+        false
+      ),
       options: this.buildChoices(song, distractorPool, rng),
     }));
 

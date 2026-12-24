@@ -1,5 +1,6 @@
 import { toRomaji } from 'wanakana';
 import type { Song } from './types';
+import { computeSongIntrinsicDifficulty } from './difficulty';
 
 const SIMPLIFIED_TO_TRADITIONAL: Record<string, string> = {
   残: '殘',
@@ -139,6 +140,25 @@ export interface SearchIndexEntry {
   song: Song;
   primaryTerms: string[];
   secondaryTerms: string[];
+  popularityPrior: number;
+}
+
+function buildBigramSet(str: string): Set<string> {
+  const set = new Set<string>();
+  for (let i = 0; i < str.length - 1; i++) {
+    set.add(str.slice(i, i + 2));
+  }
+  return set;
+}
+
+function diceSimilarity(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let intersection = 0;
+  const [smaller, larger] = a.size <= b.size ? [a, b] : [b, a];
+  for (const bg of smaller) {
+    if (larger.has(bg)) intersection += 1;
+  }
+  return (2 * intersection) / (a.size + b.size);
 }
 
 export function buildSearchIndex(songs: Song[]): SearchIndexEntry[] {
@@ -165,8 +185,9 @@ export function buildSearchIndex(songs: Song[]): SearchIndexEntry[] {
     const secondaryTerms = Array.from(
       new Set(secondaryRaw.map(normalizeQuery).filter(Boolean))
     );
+    const popularityPrior = 10 * (1 - computeSongIntrinsicDifficulty(song));
 
-    return { song, primaryTerms, secondaryTerms };
+    return { song, primaryTerms, secondaryTerms, popularityPrior };
   });
 }
 
@@ -180,37 +201,69 @@ export function searchSongs(
   const qRomaji = normalizeQuery(toRomaji(query));
 
   const scored: Array<{ song: Song; score: number }> = [];
+  const matchedIds = new Set<string>();
 
   for (const entry of index) {
     let best = 0;
 
     for (const term of entry.primaryTerms) {
       if (term === q || (qRomaji && term === qRomaji)) {
-        best = Math.max(best, 100);
-      } else if (term.startsWith(q) || (qRomaji && term.startsWith(qRomaji))) {
-        best = Math.max(best, 80);
-      } else if (term.includes(q) || (qRomaji && term.includes(qRomaji))) {
-        best = Math.max(best, 60);
+        best = Math.max(best, 120);
+      } else if (term.startsWith(q)) {
+        best = Math.max(best, 92 + 12 * (q.length / Math.max(1, term.length)));
+      } else if (qRomaji && term.startsWith(qRomaji)) {
+        best = Math.max(best, 92 + 12 * (qRomaji.length / Math.max(1, term.length)));
+      } else if (term.includes(q)) {
+        best = Math.max(best, 68 + 10 * (q.length / Math.max(1, term.length)));
+      } else if (qRomaji && term.includes(qRomaji)) {
+        best = Math.max(best, 68 + 10 * (qRomaji.length / Math.max(1, term.length)));
       }
     }
 
-    if (best < 60) {
+    if (best < 68) {
       for (const term of entry.secondaryTerms) {
         if (term === q || (qRomaji && term === qRomaji)) {
-          best = Math.max(best, 50);
+          best = Math.max(best, 58);
         } else if (term.startsWith(q) || (qRomaji && term.startsWith(qRomaji))) {
-          best = Math.max(best, 40);
+          best = Math.max(best, 50);
         } else if (term.includes(q) || (qRomaji && term.includes(qRomaji))) {
-          best = Math.max(best, 25);
+          best = Math.max(best, 42);
         }
       }
     }
 
     if (best > 0) {
-      scored.push({ song: entry.song, score: best });
+      matchedIds.add(entry.song.id);
+      scored.push({ song: entry.song, score: best + entry.popularityPrior });
     }
   }
 
-  scored.sort((a, b) => b.score - a.score || a.song.difficulty - b.song.difficulty);
+  // Bigram Sørensen-Dice typo-tolerant fallback (only for >= 4-char queries when lexical hits < limit)
+  const fuzzyQ = qRomaji && qRomaji.length >= q.length ? qRomaji : q;
+  if (scored.length < limit && fuzzyQ.length >= 4) {
+    const qBigrams = buildBigramSet(fuzzyQ);
+    const minLen = Math.max(3, Math.floor(fuzzyQ.length * 0.6));
+    const maxLen = Math.ceil(fuzzyQ.length * 1.65);
+
+    for (const entry of index) {
+      if (matchedIds.has(entry.song.id)) continue;
+      let bestDice = 0;
+      for (const term of entry.primaryTerms) {
+        if (term.length < minLen || term.length > maxLen) continue;
+        const d = diceSimilarity(qBigrams, buildBigramSet(term));
+        if (d > bestDice) bestDice = d;
+      }
+      if (bestDice >= 0.62) {
+        scored.push({ song: entry.song, score: 52 * bestDice + entry.popularityPrior });
+      }
+    }
+  }
+
+  scored.sort(
+    (a, b) =>
+      b.score - a.score ||
+      (a.song.artistRank ?? 9999) - (b.song.artistRank ?? 9999) ||
+      a.song.difficulty - b.song.difficulty
+  );
   return scored.slice(0, limit).map((item) => item.song);
 }

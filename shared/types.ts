@@ -124,6 +124,7 @@ export interface Song {
   difficulty: 1 | 2 | 3;
   artistRank?: number;
   songRank?: number;
+  leadArtists?: string[];
 }
 
 export interface CatalogLanguageSummary {

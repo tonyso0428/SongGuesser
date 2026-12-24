@@ -212,31 +212,57 @@ export function computeUnlockedSongCount(artistTrackCount: number, depth: number
   return Math.min(artistTrackCount, Math.max(1, raw));
 }
 
-function computeGaussianWeight(
-  normPos: number,
-  level: number,
-  shiftStart: number,
-  maxShift: number,
-  baseSigma: number,
-  scaleSigma: number,
-  sigmaExp: number
-): number {
-  const clamped = clampLevel(level);
-  const mu =
-    clamped <= shiftStart
-      ? 0
-      : maxShift * ((clamped - shiftStart) / (100 - shiftStart));
-  const sigma = baseSigma + scaleSigma * Math.pow(clamped / 100, sigmaExp);
-  const diff = normPos - mu;
-  return Math.exp(-(diff * diff) / (2 * sigma * sigma));
+/**
+ * Bounded conjugate Beta(alpha(u), beta(u)) density normalized by its mode peak in (0, 1].
+ * Smoothly transitions from J-curve (Easy) -> right-skewed bell (Normal) ->
+ * mid-range arch (Hard) -> inverted J-curve tail focus (Hell).
+ */
+export function computeBetaDensity(normPos: number, level: number): number {
+  const u = clampLevel(level) / 100;
+  // For Easy & Normal (u <= 0.50), keep alpha = 1 so peak stays at x = 0 (top superstars/mega-hits
+  // never collapse at the boundary). Above 0.50 (Hard -> Extreme -> Hell), alpha rises smoothly
+  // to form a mid-range arch and then an inverted-J tail curve.
+  const alpha = u <= 0.5 ? 1 : 1 + 3.2 * Math.pow((u - 0.5) / 0.5, 1.4);
+  const beta = 1 + 7.0 * Math.pow(1 - u, 1.6);
+  const x = Math.max(0.02, Math.min(0.98, normPos));
+  const xMode =
+    alpha <= 1.001
+      ? 0.02
+      : beta <= 1.001
+        ? 0.98
+        : Math.max(0.02, Math.min(0.98, (alpha - 1) / (alpha + beta - 2)));
+
+  const logRatio =
+    (alpha - 1) * Math.log(x / xMode) +
+    (beta - 1) * Math.log((1 - x) / (1 - xMode));
+  const val = Math.exp(logRatio);
+  if (!Number.isFinite(val)) return 1e-4;
+  return Math.max(1e-4, Math.min(1, val));
 }
 
 export function computeBreadthWeight(normArtistPos: number, breadth: number): number {
-  return computeGaussianWeight(normArtistPos, breadth, 75, 0.65, 0.04, 0.55, 1.3);
+  return computeBetaDensity(normArtistPos, breadth);
 }
 
 export function computeDepthWeight(normSongPos: number, depth: number): number {
-  return computeGaussianWeight(normSongPos, depth, 70, 0.7, 0.05, 0.5, 1.4);
+  return computeBetaDensity(normSongPos, depth);
+}
+
+/**
+ * Intrinsic item difficulty index theta_s in [0, 1] combining log-scaled artistRank & songRank.
+ * 0 = #1 superstar's #1 signature anthem; 1 = deep-tail artist's deep album cut.
+ */
+export function computeSongIntrinsicDifficulty(song: Song): number {
+  if (song.artistRank === undefined && song.songRank === undefined) {
+    if (song.difficulty === 1) return 0.1;
+    if (song.difficulty === 2) return 0.5;
+    return 0.9;
+  }
+  const aRank = Math.max(1, song.artistRank ?? 100);
+  const sRank = Math.max(1, song.songRank ?? 20);
+  const aTerm = Math.log(1 + (aRank - 1)) / Math.log(1 + 200);
+  const sTerm = Math.log(1 + (sRank - 1)) / Math.log(1 + 80);
+  return Math.max(0, Math.min(1, 0.55 * aTerm + 0.45 * sTerm));
 }
 
 export function buildBaseScopePool(songs: Song[], settings: ScopeFilterSettings): Song[] {
@@ -256,7 +282,9 @@ export function buildBaseScopePool(songs: Song[], settings: ScopeFilterSettings)
     }
 
     if (settings.scopeType === 'artist') {
-      return settings.artists.length > 0 ? settings.artists.includes(song.artistJa) : false;
+      if (settings.artists.length === 0) return false;
+      if (settings.artists.includes(song.artistJa)) return true;
+      return Boolean(song.leadArtists?.some((la) => settings.artists.includes(la)));
     }
 
     if (settings.categories.length === 0) return false;
@@ -371,8 +399,33 @@ function runCoreFilter(
   }
 
   for (const langSongs of byLang.values()) {
-    const byArtist = new Map<string, { artistJa: string; minRank: number; songs: Song[] }>();
+    // Identify solo artists present in this language scope so collab tracks with `leadArtists`
+    // unlock alongside their lead superstar without consuming independent breadth slots K.
+    const soloArtistNames = new Set<string>();
     for (const s of langSongs) {
+      if (!s.leadArtists || s.leadArtists.length === 0) {
+        soloArtistNames.add(s.artistJa);
+      }
+    }
+
+    const byArtist = new Map<string, { artistJa: string; minRank: number; songs: Song[] }>();
+    const collabsByLead = new Map<string, Song[]>();
+
+    for (const s of langSongs) {
+      const matchedLeads =
+        scopeType === 'categories' && s.leadArtists && !soloArtistNames.has(s.artistJa)
+          ? s.leadArtists.filter((la) => soloArtistNames.has(la))
+          : [];
+
+      if (matchedLeads.length > 0) {
+        for (const lead of matchedLeads) {
+          const list = collabsByLead.get(lead);
+          if (list) list.push(s);
+          else collabsByLead.set(lead, [s]);
+        }
+        continue;
+      }
+
       const rank = s.artistRank ?? 999999;
       const existing = byArtist.get(s.artistJa);
       if (existing) {
@@ -397,6 +450,7 @@ function runCoreFilter(
     unlockedArtistCount += K;
 
     const artistDenom = Math.max(1, M - 1);
+    const addedIds = new Set<string>();
 
     for (let i = 0; i < K; i++) {
       const group = sortedArtists[i];
@@ -417,12 +471,33 @@ function runCoreFilter(
         sumDepthW += dw;
       }
 
-      const normFactor = Math.pow(Math.max(1e-9, sumDepthW), 0.7);
+      // Two-stage hierarchical normalization: total weight for an artist with >= 3 unlocked songs
+      // equals wBreadth exactly, eliminating discography-size bias while dampening 1-track saturation.
+      const depthSaturation = Math.min(1, Math.pow(L / 3, 0.35));
+      const Z = Math.max(1e-9, sumDepthW / Math.max(1e-4, depthSaturation));
+
       for (let j = 0; j < L; j++) {
         const song = sortedSongs[j];
-        const finalW = Math.max(1e-4, wBreadth * (depthWeights[j] / normFactor));
-        eligible.push(song);
-        weightsById.set(song.id, finalW);
+        const finalW = Math.max(1e-4, wBreadth * (depthWeights[j] / Z));
+        if (!addedIds.has(song.id)) {
+          addedIds.add(song.id);
+          eligible.push(song);
+          weightsById.set(song.id, finalW);
+        }
+      }
+
+      // Attach collaboration tracks whose lead superstar just unlocked
+      const attachedCollabs = collabsByLead.get(group.artistJa);
+      if (attachedCollabs && attachedCollabs.length > 0) {
+        const sortedCollabs = [...attachedCollabs].sort(compareSongsWithinArtist);
+        const collabW = Math.max(1e-4, wBreadth * 0.45 * computeDepthWeight(0, depth));
+        for (const cs of sortedCollabs) {
+          if (!addedIds.has(cs.id)) {
+            addedIds.add(cs.id);
+            eligible.push(cs);
+            weightsById.set(cs.id, collabW);
+          }
+        }
       }
     }
   }

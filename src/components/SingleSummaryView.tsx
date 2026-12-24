@@ -21,7 +21,7 @@ export function SingleSummaryView({
   const [onlyWrong, setOnlyWrong] = useState(false);
 
   const correctCount = session.records.filter((r) => r.correct).length;
-  const rank = getRankTitle(correctCount, session.rounds.length);
+  const rank = getRankTitle(correctCount, session.rounds.length, session.settings.languages);
   const avgSec =
     correctCount > 0
       ? (
@@ -47,7 +47,7 @@ export function SingleSummaryView({
     const text =
       session.mode === 'daily' && session.dateKey
         ? buildDailyShareText(session, session.dateKey)
-        : `🎧 音感日和 · 日語猜歌戰績\n${emojiBar} ${correctCount}/${session.rounds.length} · ${session.score} 分\n段位：${rank.title}`;
+        : `🎧 音感日和 · 猜歌戰績\n${emojiBar} ${correctCount}/${session.rounds.length} · ${session.score} 分\n段位：${rank.title}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);

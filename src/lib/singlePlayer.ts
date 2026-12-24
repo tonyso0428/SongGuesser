@@ -7,10 +7,15 @@ import {
   type Song,
   type SongLanguage,
 } from '../../shared/types';
-import { buildBaseScopePool, filterAndWeightPool } from '../../shared/difficulty';
+import {
+  buildBaseScopePool,
+  computeSongIntrinsicDifficulty,
+  filterAndWeightPool,
+} from '../../shared/difficulty';
 import { createSeededRng, getTaipeiDateKey, pickDailySongs } from '../../shared/prng';
 import { calculateSingleScore, getClipDurationMultiplier } from '../../shared/scoring';
-import { orderDistractorCandidates } from '../../shared/distractors';
+import { orderDistractorCandidates, sampleSmartDistractors } from '../../shared/distractors';
+import { pickSmartStartOffset } from '../../shared/recommendation';
 import {
   createCooldownState,
   pickReplacementWithCooldown,
@@ -80,13 +85,6 @@ export function filterSongsForSettings(songs: Song[], settings: SingleGameSettin
   return filterAndWeightPool(base, settings, songs).eligible;
 }
 
-function pickStartOffset(position: SingleGameSettings['clipPosition'], rng: () => number): number {
-  if (position === 'chorus') {
-    return Number((6 + rng() * 6).toFixed(1));
-  }
-  return Number((2 + rng() * 14).toFixed(1));
-}
-
 function shuffle<T>(arr: T[], rng: () => number): T[] {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -102,13 +100,13 @@ export function generateChoices(
   optionCount: OptionCount,
   answerMode: AnswerMode,
   rng: () => number = Math.random,
-  smartDistractors = true
+  smartDistractors = true,
+  allowSameArtist = false
 ): ChoiceOption[] {
   if (answerMode === 'typing') return [];
 
-  const orderedCandidates = orderDistractorCandidates(answer, pool, smartDistractors, rng);
-
   if (answerMode === 'work') {
+    const orderedCandidates = orderDistractorCandidates(answer, pool, smartDistractors, rng);
     const answerWork = answer.workTitleZh ?? answer.titleJa;
     const seenWorks = new Set<string>([answerWork]);
     const distractorWorks: ChoiceOption[] = [];
@@ -132,23 +130,22 @@ export function generateChoices(
     return shuffle([correctOption, ...distractorWorks], rng);
   }
 
-  const seenIds = new Set<string>([answer.id]);
-  const seenTitles = new Set<string>([answer.titleJa]);
-  const distractors: ChoiceOption[] = [];
+  const pickedDistractors = sampleSmartDistractors(
+    answer,
+    pool,
+    optionCount - 1,
+    smartDistractors,
+    rng,
+    { allowSameArtist }
+  );
 
-  for (const candidate of orderedCandidates) {
-    if (seenIds.has(candidate.id) || seenTitles.has(candidate.titleJa)) continue;
-    seenIds.add(candidate.id);
-    seenTitles.add(candidate.titleJa);
-    distractors.push({
-      value: candidate.id,
-      label: candidate.titleJa,
-      sublabel: candidate.titleZh
-        ? `${candidate.titleZh} · ${candidate.artistJa}`
-        : candidate.artistJa,
-    });
-    if (distractors.length >= optionCount - 1) break;
-  }
+  const distractors: ChoiceOption[] = pickedDistractors.map((candidate) => ({
+    value: candidate.id,
+    label: candidate.titleJa,
+    sublabel: candidate.titleZh
+      ? `${candidate.titleZh} · ${candidate.artistJa}`
+      : candidate.artistJa,
+  }));
 
   const correctOption: ChoiceOption = {
     value: answer.id,
@@ -269,16 +266,26 @@ export function createSingleSession(
         }
       : settings;
 
+  const allowSameArtist =
+    effectiveSettings.scopeType === 'artist' &&
+    effectiveSettings.artistDistractorMode === 'artist_only';
+
   const rounds: SingleRound[] = selectedSongs.map((song) => ({
     song,
-    startOffset: pickStartOffset(effectiveSettings.clipPosition, rng),
+    startOffset: pickSmartStartOffset(
+      effectiveSettings.clipPosition,
+      effectiveSettings.clipDurationSec,
+      rng,
+      true
+    ),
     choices: generateChoices(
       song,
       distractorPool,
       effectiveSettings.optionCount,
       effectiveSettings.answerMode,
       rng,
-      effectiveSettings.smartDistractors
+      effectiveSettings.smartDistractors,
+      allowSameArtist
     ),
   }));
 
@@ -390,16 +397,25 @@ export function usePowerUp(
       session.weightsById
     );
     if (!replacement) return session;
+    const allowSameArtist =
+      session.settings.scopeType === 'artist' &&
+      session.settings.artistDistractorMode === 'artist_only';
     const newRound: SingleRound = {
       song: replacement,
-      startOffset: pickStartOffset(session.settings.clipPosition, Math.random),
+      startOffset: pickSmartStartOffset(
+        session.settings.clipPosition,
+        session.settings.clipDurationSec,
+        Math.random,
+        true
+      ),
       choices: generateChoices(
         replacement,
         session.distractorPool,
         session.settings.optionCount,
         session.settings.answerMode,
         Math.random,
-        session.settings.smartDistractors
+        session.settings.smartDistractors,
+        allowSameArtist
       ),
     };
     const nextRounds = [...session.rounds];
@@ -445,6 +461,7 @@ export function submitSingleAnswer(
         effectiveClipSec: session.scoringClipDurationSec,
         elapsedMs,
         combo: nextCombo,
+        songDifficultyIndex: computeSongIntrinsicDifficulty(round.song),
       })
     : 0;
 

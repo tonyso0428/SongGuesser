@@ -1,4 +1,5 @@
-import type { Song, SongCategory, SongLanguage } from './types';
+import type { Song, SongCategory, SongLanguage, VocalType } from './types';
+import { computeSongIntrinsicDifficulty } from './difficulty';
 
 function shuffleWithRng<T>(arr: T[], rng: () => number): T[] {
   const copy = [...arr];
@@ -166,8 +167,152 @@ function sharesCategory(a: Song, b: Song): boolean {
   return a.categories.some((c) => b.categories.includes(c));
 }
 
+function vocalSimilarity(a?: VocalType, b?: VocalType): number {
+  if (!a || !b) return 0;
+  if (a === b) return 1.0;
+  if ((a === 'male_solo' && b === 'band_male') || (a === 'band_male' && b === 'male_solo')) {
+    return 0.55;
+  }
+  if ((a === 'female_solo' && b === 'band_female') || (a === 'band_female' && b === 'female_solo')) {
+    return 0.55;
+  }
+  if (
+    (a === 'vocaloid' && b === 'vtuber_utaite') ||
+    (a === 'vtuber_utaite' && b === 'vocaloid')
+  ) {
+    return 0.5;
+  }
+  return 0;
+}
+
+function categoryJaccard(a: SongCategory[], b: SongCategory[]): number {
+  if (a.length === 0 || b.length === 0) return 0;
+  let inter = 0;
+  for (const c of a) {
+    if (b.includes(c)) inter += 1;
+  }
+  if (inter === 0) return 0;
+  const union = a.length + b.length - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+const PURE_LATIN_RE = /^[\x00-\x7F]+$/;
+
 /**
- * Ranks candidate distractors when smart=true:
+ * 5D Psychometric Confusion Kernel S(answer, candidate):
+ * Combines language match, vocal affinity matrix, category Jaccard overlap,
+ * era Gaussian proximity (sigma = 6 yrs), intrinsic fame proximity (sigma = 0.18),
+ * and title script affinity so distractors prevent era/fame elimination meta-gaming.
+ */
+export function computeDistractorConfusionScore(answer: Song, candidate: Song): number {
+  const sameLang = getSongLang(answer) === getSongLang(candidate) ? 10.0 : 0;
+  const vocal = vocalSimilarity(answer.vocalType, candidate.vocalType) * 2.4;
+  const cat = categoryJaccard(answer.categories, candidate.categories) * 1.8;
+
+  const yearDiff = candidate.year - answer.year;
+  const era = Math.exp(-(yearDiff * yearDiff) / (2 * 36)) * 2.0;
+
+  const thetaDiff =
+    computeSongIntrinsicDifficulty(candidate) - computeSongIntrinsicDifficulty(answer);
+  const fame = Math.exp(-(thetaDiff * thetaDiff) / (2 * 0.18 * 0.18)) * 1.8;
+
+  const scriptMatch =
+    PURE_LATIN_RE.test(answer.titleJa) === PURE_LATIN_RE.test(candidate.titleJa) ? 0.4 : 0;
+
+  return sameLang + vocal + cat + era + fame + scriptMatch;
+}
+
+export interface SmartDistractorOptions {
+  allowSameArtist?: boolean;
+  temperature?: number;
+}
+
+/**
+ * Plackett-Luce (Gumbel-Max) temperature-controlled distractor sampler over the 5D confusion kernel.
+ * Enforces distinct titles and (when `!allowSameArtist`) distinct artists across choices,
+ * while capping candidate scoring at <= 240 items for sub-millisecond performance.
+ */
+export function sampleSmartDistractors(
+  answer: Song,
+  pool: Song[],
+  neededCount: number,
+  smart: boolean,
+  rng: () => number = Math.random,
+  options?: SmartDistractorOptions
+): Song[] {
+  if (neededCount <= 0) return [];
+  const allowSameArtist = options?.allowSameArtist ?? false;
+  const tau = options?.temperature ?? 0.35;
+
+  const ansLang = getSongLang(answer);
+  const rawOthers = pool.filter((s) => s.id !== answer.id && s.titleJa !== answer.titleJa);
+  if (rawOthers.length === 0) return [];
+
+  let ordered: Song[];
+  if (!smart) {
+    ordered = shuffleWithRng(rawOthers, rng);
+  } else {
+    const sameLangPool = rawOthers.filter((s) => getSongLang(s) === ansLang);
+    let working = sameLangPool.length >= neededCount * 2 ? sameLangPool : rawOthers;
+
+    // Deterministic strided cap to keep per-question scoring under 0.2ms on 10k+ shards
+    const MAX_SCORED = 240;
+    if (working.length > MAX_SCORED) {
+      const step = working.length / MAX_SCORED;
+      const offset = rng() * step;
+      const sampled: Song[] = [];
+      for (let i = 0; i < MAX_SCORED; i++) {
+        const idx = Math.floor(offset + i * step) % working.length;
+        sampled.push(working[idx]);
+      }
+      working = sampled;
+    }
+
+    const scored = working.map((cand) => {
+      const score = computeDistractorConfusionScore(answer, cand);
+      const u = Math.max(1e-9, Math.min(1 - 1e-9, rng()));
+      const gumbel = -Math.log(-Math.log(u));
+      return { cand, key: score / tau + gumbel };
+    });
+    scored.sort((a, b) => b.key - a.key);
+    ordered = scored.map((x) => x.cand);
+  }
+
+  const picked: Song[] = [];
+  const seenIds = new Set<string>([answer.id]);
+  const seenTitles = new Set<string>([answer.titleJa]);
+  const seenArtists = new Set<string>(allowSameArtist ? [] : [answer.artistJa]);
+  const deferredSameArtist: Song[] = [];
+
+  for (const cand of ordered) {
+    if (picked.length >= neededCount) break;
+    if (seenIds.has(cand.id) || seenTitles.has(cand.titleJa)) continue;
+    if (!allowSameArtist && seenArtists.has(cand.artistJa)) {
+      deferredSameArtist.push(cand);
+      continue;
+    }
+    seenIds.add(cand.id);
+    seenTitles.add(cand.titleJa);
+    if (!allowSameArtist) seenArtists.add(cand.artistJa);
+    picked.push(cand);
+  }
+
+  // Graceful fallback if distinct artists < neededCount
+  if (picked.length < neededCount) {
+    for (const cand of deferredSameArtist) {
+      if (picked.length >= neededCount) break;
+      if (seenIds.has(cand.id) || seenTitles.has(cand.titleJa)) continue;
+      seenIds.add(cand.id);
+      seenTitles.add(cand.titleJa);
+      picked.push(cand);
+    }
+  }
+
+  return picked;
+}
+
+/**
+ * Ranks candidate distractors when smart=true (legacy compatibility wrapper):
  *   Tier 1: SAME language + same vocalType + shares category (distinct artist preferred)
  *   Tier 2: SAME language + same vocalType
  *   Tier 3: SAME language + shares category

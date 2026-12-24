@@ -1,9 +1,15 @@
 import type { Song, SongCategory, SongLanguage } from './types';
-import { pickBalancedMultiLanguageSongs, weightedShuffleSongs } from './distractors';
+import { getSongPopularityWeight, weightedShuffleSongs } from './distractors';
+import {
+  pickBalancedSubmodularSongs,
+  pickSubmodularDiverseSongs,
+  sequenceRoundsForFlow,
+} from './recommendation';
 
 export const COOLDOWN_RATIO = 0.65;
 export const MAX_COOLDOWN_WINDOW = 800;
 export const MAX_HISTORY_ENTRIES = 2000;
+export const NEVER_PLAYED_NOVELTY_PRIOR = 1.15;
 
 export interface CooldownState {
   seq: number;
@@ -25,6 +31,32 @@ export function createCooldownState(): CooldownState {
 export function computeCooldownWindow(poolSize: number): number {
   if (poolSize <= 1) return 0;
   return Math.min(MAX_COOLDOWN_WINDOW, Math.max(1, Math.floor(poolSize * COOLDOWN_RATIO)));
+}
+
+/**
+ * Hard refractory floor (tau_min): equals the dynamic pool-scoped cooldown window W(N).
+ * Songs played within this recent distance are strictly suppressed (recovery = 0) unless
+ * the pool is too small and requires LRU fallback.
+ */
+export function computeRefractoryFloor(poolSize: number): number {
+  return computeCooldownWindow(poolSize);
+}
+
+/**
+ * Smooth Weibull survival recovery factor R(delta; N):
+ *   - Never played (delta = Infinity): novelty prior 1.15
+ *   - Within hard refractory floor (delta <= W(N)): 0 (strictly suppressed)
+ *   - Beyond W(N): 1 - exp(-((delta - W(N)) / lambda)^2) smoothly recovering toward 1.0
+ */
+export function computeWeibullRecovery(deltaSincePlayed: number, poolSize: number): number {
+  if (!Number.isFinite(deltaSincePlayed)) return NEVER_PLAYED_NOVELTY_PRIOR;
+  if (poolSize <= 1) return 1;
+  const tauMin = computeRefractoryFloor(poolSize);
+  if (deltaSincePlayed <= tauMin) return 0;
+  const lambda = Math.max(1, 0.35 * Math.max(1, tauMin));
+  const ratio = (deltaSincePlayed - tauMin) / lambda;
+  const recovered = 1 - Math.exp(-(ratio * ratio));
+  return Math.max(0.05, Math.min(1, recovered));
 }
 
 /**
@@ -99,15 +131,6 @@ export function partitionByCooldown(eligible: Song[], state: CooldownState): Coo
   };
 }
 
-function shuffleWithRng<T>(arr: T[], rng: () => number): T[] {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
 export interface PickSongsWithCooldownParams {
   eligible: Song[];
   targetCount: number;
@@ -120,25 +143,43 @@ export interface PickSongsWithCooldownParams {
 }
 
 /**
- * Draws `targetCount` unique songs using a seeded PRNG across 3 priority tiers:
- *   1. `neverPlayed` (balanced across languages/categories when scopeType === 'categories')
- *   2. `agedOut` (previously played songs outside the dynamic cooldown window)
- *   3. `inCooldown` (strict LRU oldest-first fallback, only if Tier 1 + Tier 2 < targetCount)
+ * Draws `targetCount` unique songs using a seeded PRNG with Refractory Weibull Survival Recovery:
+ *   1. Active pool: combines never-played songs (1.15x novelty prior) AND songs past the hard
+ *      refractory floor (weighted by smooth Weibull recovery R(delta; N) * baseWeight).
+ *   2. Refractory LRU fallback: songs still inside tau_min, oldest-first, used ONLY when the
+ *      active pool has fewer than `targetCount` songs.
  */
 export function pickSongsWithCooldown(params: PickSongsWithCooldownParams): Song[] {
   const { eligible, scopeType, activeLangs, categories, cooldownState, rng, weightsById } = params;
   const target = Math.min(params.targetCount, eligible.length);
   if (target <= 0) return [];
 
-  const { neverPlayed, agedOut, inCooldown } = partitionByCooldown(eligible, cooldownState);
+  const poolSize = eligible.length;
+  const activeSongs: Song[] = [];
+  const inRefractory: Array<{ song: Song; lastSeq: number }> = [];
+  const effectiveWeights = new Map<string, number>();
 
-  const drawFromTier = (tier: Song[], needed: number): Song[] => {
-    if (needed <= 0 || tier.length === 0) return [];
-    if (scopeType === 'categories') {
-      return pickBalancedMultiLanguageSongs(tier, activeLangs, categories, needed, rng, weightsById);
+  for (const song of eligible) {
+    const lastSeq = cooldownState.lastPlayedSeq[song.id];
+    const baseW = Math.max(1e-4, weightsById?.get(song.id) ?? getSongPopularityWeight(song));
+
+    if (lastSeq === undefined) {
+      activeSongs.push(song);
+      effectiveWeights.set(song.id, baseW * NEVER_PLAYED_NOVELTY_PRIOR);
+    } else {
+      const delta = Math.max(1, cooldownState.seq - lastSeq + 1);
+      const recovery = computeWeibullRecovery(delta, poolSize);
+      if (recovery > 0) {
+        activeSongs.push(song);
+        effectiveWeights.set(song.id, Math.max(1e-4, baseW * recovery));
+      } else {
+        inRefractory.push({ song, lastSeq });
+      }
     }
-    return weightedShuffleSongs(tier, rng, weightsById).slice(0, Math.min(needed, tier.length));
-  };
+  }
+
+  // Sort refractory songs oldest-first (LRU) for graceful tiny-pool fallback
+  inRefractory.sort((a, b) => a.lastSeq - b.lastSeq);
 
   const picked: Song[] = [];
   const usedIds = new Set<string>();
@@ -153,26 +194,34 @@ export function pickSongsWithCooldown(params: PickSongsWithCooldownParams): Song
     }
   };
 
-  // Tier 1: never played in this room/session
-  appendUnique(drawFromTier(neverPlayed, target - picked.length));
-
-  // Tier 2: aged out of current pool's dynamic cooldown window
-  if (picked.length < target && agedOut.length > 0) {
-    appendUnique(drawFromTier(agedOut, target - picked.length));
+  if (activeSongs.length > 0) {
+    const needed = Math.min(target, activeSongs.length);
+    const drawn =
+      scopeType === 'categories'
+        ? pickBalancedSubmodularSongs(activeSongs, activeLangs, categories, needed, {
+            weightsById: effectiveWeights,
+            scopeType,
+            rng,
+          })
+        : pickSubmodularDiverseSongs(activeSongs, needed, {
+            weightsById: effectiveWeights,
+            scopeType,
+            rng,
+          });
+    appendUnique(drawn);
   }
 
-  // Tier 3: strict LRU oldest-first fallback from active cooldown (tiny pools only)
-  if (picked.length < target && inCooldown.length > 0) {
-    appendUnique(inCooldown.slice(0, target - picked.length));
+  if (picked.length < target && inRefractory.length > 0) {
+    appendUnique(inRefractory.map((x) => x.song).slice(0, target - picked.length));
   }
 
-  // Final seeded shuffle so tier boundaries aren't predictable in round order
-  return shuffleWithRng(picked, rng);
+  // Flow-paced sequencing: accessible opener, interleaved languages/artists, climax finale
+  return sequenceRoundsForFlow(picked, rng);
 }
 
 /**
  * Picks a single replacement song (for single-player `swap_song` power-up),
- * preferring neverPlayed -> agedOut -> oldest inCooldown.
+ * using Weibull survival weights over the active pool, falling back to oldest refractory LRU.
  */
 export function pickReplacementWithCooldown(
   eligible: Song[],
@@ -184,12 +233,33 @@ export function pickReplacementWithCooldown(
   const candidates = eligible.filter((s) => !excludeIds.has(s.id));
   if (candidates.length === 0) return null;
 
-  const { neverPlayed, agedOut, inCooldown } = partitionByCooldown(candidates, cooldownState);
-  if (neverPlayed.length > 0) {
-    return weightedShuffleSongs(neverPlayed, rng, weightsById)[0];
+  const poolSize = eligible.length;
+  const activeSongs: Song[] = [];
+  const inRefractory: Array<{ song: Song; lastSeq: number }> = [];
+  const effectiveWeights = new Map<string, number>();
+
+  for (const song of candidates) {
+    const lastSeq = cooldownState.lastPlayedSeq[song.id];
+    const baseW = Math.max(1e-4, weightsById?.get(song.id) ?? getSongPopularityWeight(song));
+
+    if (lastSeq === undefined) {
+      activeSongs.push(song);
+      effectiveWeights.set(song.id, baseW * NEVER_PLAYED_NOVELTY_PRIOR);
+    } else {
+      const delta = Math.max(1, cooldownState.seq - lastSeq + 1);
+      const recovery = computeWeibullRecovery(delta, poolSize);
+      if (recovery > 0) {
+        activeSongs.push(song);
+        effectiveWeights.set(song.id, Math.max(1e-4, baseW * recovery));
+      } else {
+        inRefractory.push({ song, lastSeq });
+      }
+    }
   }
-  if (agedOut.length > 0) {
-    return weightedShuffleSongs(agedOut, rng, weightsById)[0];
+
+  if (activeSongs.length > 0) {
+    return weightedShuffleSongs(activeSongs, rng, effectiveWeights)[0];
   }
-  return inCooldown[0] ?? null;
+  inRefractory.sort((a, b) => a.lastSeq - b.lastSeq);
+  return inRefractory[0]?.song ?? null;
 }
